@@ -1,0 +1,43 @@
+# Changelog
+
+## Unreleased
+- Initialize repo layout and baseline docs.
+- Implement FastAPI backend with auth, extraction pipeline, analytics, and indexing.
+- Add Streamlit UI pages and shared components.
+- Add minimal API docs and prompts/data model notes.
+- Move local PDFs into `input/` as the data root.
+- Test: `python3 -m py_compile` over all project Python files.
+- Switch storage to SQLite (local file) per request.
+- Fix requirements for Streamlit AgGrid package name.
+- Pin bcrypt to <5 for passlib compatibility.
+- Align LlamaIndex multimodal extraction with current APIs (OpenAIResponses + ImageBlock).
+- Pass OpenAI API key into LlamaIndex multimodal client.
+- Switch password hashing to pbkdf2_sha256 to avoid bcrypt backend warnings.
+- Simplify passlib dependency (remove bcrypt extra).
+- Extract statement header metadata from the first page and store in statements.
+- Add polling tool for extraction status and extend API timeouts for long runs.
+- Handle invalid PDF password per file without 500s; report errors in extract summary.
+- Capture per-page LLM timing/usage/cost metadata and add Extraction Quality page.
+- Allow reprocessing statements that previously failed due to bad password.
+- Update plan docs to reflect SQLite and add overlap cleanup scope/workflow.
+- Add overlap cleanup tool to drop redundant statements and archive PDFs.
+- Add label rule/manual label endpoints and wire them into Data Explorer.
+- Document label endpoints and tables in API/data model docs.
+- Add dotenv fallback in tools for offline environments.
+- Fix table rendering guard for DataFrame inputs in Streamlit UI.
+- Extend e2e tests to cover auth/me and avoid email collisions.
+- Add Data Explorer date slider, transaction-type metrics, and label suggestions.
+- Hide manual date inputs when slider is available in Data Explorer.
+- Add backend counterparty/alias utilities and analytics endpoints (types, counterparties, series, alias candidates).
+- Add statement metrics aggregation and flow interval chart endpoint.
+- Add counterparty alias table, API endpoints, and UI controls.
+- Shift Data Explorer metrics/suggestions to API-driven data and add counterparty focus tools.
+- Add fine-tuning price fields to env/settings.
+- Add alias/analytics coverage in e2e tests.
+- Reconcile stale `processing` statements on startup and emit `stale_processing` alerts.
+- Move completed PDFs into user/year/period folders and persist `statements.storage_relpath`.
+- Skip non-transaction statement pages during normalization and canonicalize column signatures before mismatch alerts.
+- Add reusable `analysis_buckets` and `counterparty_entities` tables plus `/buckets` and `/entities` APIs.
+- Enrich transaction/counterparty analytics with resolved entity and bucket metadata.
+- Add UI controls for buckets/entities and thread bucket selection through alias creation.
+- Extend tests for bucket/entity flows and stale-processing reconciliation.

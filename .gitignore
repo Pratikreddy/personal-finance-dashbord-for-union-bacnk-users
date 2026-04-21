@@ -1,0 +1,17 @@
+.DS_Store
+.env
+.pids/
+.venv/
+.venv311/
+__pycache__/
+*.pyc
+
+data/
+input/
+logs/
+archive/
+
+switchboard/runtime/
+
+node_modules/
+dist/

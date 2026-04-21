@@ -1,0 +1,202 @@
+{
+  "generated": "2026-04-21T09:37:08+00:00",
+  "service_id": "unionbank-service",
+  "project_root": "/Users/p/Desktop/main/statements/unionbank_service",
+  "scope_entries": [
+    {
+      "kind": "repo",
+      "path_type": "dir",
+      "path": "/Users/p/Desktop/main/statements/unionbank_service/backend",
+      "enabled": true,
+      "source": "tasks_completed"
+    },
+    {
+      "kind": "repo",
+      "path_type": "dir",
+      "path": "/Users/p/Desktop/main/statements/unionbank_service/ui",
+      "enabled": true,
+      "source": "tasks_completed"
+    },
+    {
+      "kind": "repo",
+      "path_type": "dir",
+      "path": "/Users/p/Desktop/main/statements/unionbank_service/tests",
+      "enabled": true,
+      "source": "tasks_completed"
+    },
+    {
+      "kind": "repo",
+      "path_type": "file",
+      "path": "/Users/p/Desktop/main/statements/unionbank_service/start.command",
+      "enabled": true,
+      "source": "tasks_completed"
+    },
+    {
+      "kind": "doc",
+      "path_type": "dir",
+      "path": "/Users/p/Desktop/main/statements/unionbank_service/docs",
+      "enabled": true,
+      "source": "tasks_completed"
+    },
+    {
+      "kind": "doc",
+      "path_type": "file",
+      "path": "/Users/p/Desktop/main/statements/unionbank_service/plan.md",
+      "enabled": true,
+      "source": "tasks_completed"
+    },
+    {
+      "kind": "log",
+      "path_type": "dir",
+      "path": "/Users/p/Desktop/main/statements/unionbank_service/logs",
+      "enabled": true,
+      "source": "tasks_completed"
+    },
+    {
+      "kind": "exclude",
+      "path_type": "dir",
+      "path": "/Users/p/Desktop/main/statements/unionbank_service/data",
+      "enabled": true,
+      "source": "tasks_completed"
+    },
+    {
+      "kind": "exclude",
+      "path_type": "dir",
+      "path": "/Users/p/Desktop/main/statements/unionbank_service/input",
+      "enabled": true,
+      "source": "tasks_completed"
+    },
+    {
+      "kind": "exclude",
+      "path_type": "dir",
+      "path": "/Users/p/Desktop/main/statements/unionbank_service/archive",
+      "enabled": true,
+      "source": "tasks_completed"
+    },
+    {
+      "kind": "exclude",
+      "path_type": "glob",
+      "path": ".venv",
+      "enabled": true,
+      "source": "tasks_completed"
+    },
+    {
+      "kind": "exclude",
+      "path_type": "glob",
+      "path": ".venv311",
+      "enabled": true,
+      "source": "tasks_completed"
+    },
+    {
+      "kind": "exclude",
+      "path_type": "glob",
+      "path": ".pids",
+      "enabled": true,
+      "source": "tasks_completed"
+    }
+  ],
+  "scope_updates": [
+    {
+      "timestamp": "2026-04-21T15:10:00+05:30",
+      "title": "Bootstrap Switchboard node audit",
+      "summary": "Installed Switchboard node mode for the local finance app and recorded the current runtime and scope boundaries without handing root docs over to the framework.",
+      "changed_paths": [
+        "switchboard/node.manifest.json",
+        "switchboard/local/tasks-completed.md"
+      ],
+      "scope_entries": [
+        {
+          "kind": "repo",
+          "path_type": "dir",
+          "path": "/Users/p/Desktop/main/statements/unionbank_service/backend",
+          "enabled": true,
+          "source": "tasks_completed"
+        },
+        {
+          "kind": "repo",
+          "path_type": "dir",
+          "path": "/Users/p/Desktop/main/statements/unionbank_service/ui",
+          "enabled": true,
+          "source": "tasks_completed"
+        },
+        {
+          "kind": "repo",
+          "path_type": "dir",
+          "path": "/Users/p/Desktop/main/statements/unionbank_service/tests",
+          "enabled": true,
+          "source": "tasks_completed"
+        },
+        {
+          "kind": "repo",
+          "path_type": "file",
+          "path": "/Users/p/Desktop/main/statements/unionbank_service/start.command",
+          "enabled": true,
+          "source": "tasks_completed"
+        },
+        {
+          "kind": "doc",
+          "path_type": "dir",
+          "path": "/Users/p/Desktop/main/statements/unionbank_service/docs",
+          "enabled": true,
+          "source": "tasks_completed"
+        },
+        {
+          "kind": "doc",
+          "path_type": "file",
+          "path": "/Users/p/Desktop/main/statements/unionbank_service/plan.md",
+          "enabled": true,
+          "source": "tasks_completed"
+        },
+        {
+          "kind": "log",
+          "path_type": "dir",
+          "path": "/Users/p/Desktop/main/statements/unionbank_service/logs",
+          "enabled": true,
+          "source": "tasks_completed"
+        },
+        {
+          "kind": "exclude",
+          "path_type": "dir",
+          "path": "/Users/p/Desktop/main/statements/unionbank_service/data",
+          "enabled": true,
+          "source": "tasks_completed"
+        },
+        {
+          "kind": "exclude",
+          "path_type": "dir",
+          "path": "/Users/p/Desktop/main/statements/unionbank_service/input",
+          "enabled": true,
+          "source": "tasks_completed"
+        },
+        {
+          "kind": "exclude",
+          "path_type": "dir",
+          "path": "/Users/p/Desktop/main/statements/unionbank_service/archive",
+          "enabled": true,
+          "source": "tasks_completed"
+        },
+        {
+          "kind": "exclude",
+          "path_type": "glob",
+          "path": ".venv",
+          "enabled": true,
+          "source": "tasks_completed"
+        },
+        {
+          "kind": "exclude",
+          "path_type": "glob",
+          "path": ".venv311",
+          "enabled": true,
+          "source": "tasks_completed"
+        },
+        {
+          "kind": "exclude",
+          "path_type": "glob",
+          "path": ".pids",
+          "enabled": true,
+          "source": "tasks_completed"
+        }
+      ]
+    }
+  ]
+}
