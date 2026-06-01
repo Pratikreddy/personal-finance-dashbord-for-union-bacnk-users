@@ -194,12 +194,18 @@ def transactions(
     start: str | None = None,
     end: str | None = None,
     group_id: str | None = None,
+    extraction_tool: str | None = None,
+    canonical: bool = True,
 ):
     params = {}
     if account_id:
         params["account_id"] = account_id
     if group_id:
         params["group_id"] = group_id
+    if extraction_tool:
+        params["extraction_tool"] = extraction_tool
+    if not canonical:
+        params["canonical"] = "false"
     if start:
         params["from"] = start
     if end:

@@ -9,8 +9,15 @@ from backend.utils.hashing import row_hash, sha256_bytes, txn_key
 
 
 PERIOD_RE = re.compile(r"PERIOD FROM (?P<start>\d{2}-\d{2}-\d{4}) TO (?P<end>\d{2}-\d{2}-\d{4})")
-ROW_RE = re.compile(r"^\s*(?P<sno>\d+)\s+(?P<date>\d{2}-\d{2}-\d{4})\s+(?P<body>.+)$")
-AMOUNT_RE = re.compile(r"(?<![A-Za-z0-9])(?P<amount>[0-9][0-9,]*\.\d{2})(?![A-Za-z0-9])")
+DATE_TOKEN_RE = r"\d{2}[-/]\d{2}[-/]\d{4}"
+SERIAL_ROW_RE = re.compile(
+    rf"^\s*(?P<sno>\d+)\s+(?P<date>{DATE_TOKEN_RE})\s+(?:(?P<transaction_id>[A-Z]\d+)\s+)?(?P<body>.+)$"
+)
+DATE_ROW_RE = re.compile(rf"^\s*(?P<date>{DATE_TOKEN_RE})\s+(?P<body>.+)$")
+AMOUNT_RE = re.compile(
+    r"(?<![A-Za-z0-9])(?P<amount>[0-9][0-9,]*\s*\.\d{2})(?P<suffix>\s*\(?(?:cr|dr)\)?)?(?![A-Za-z0-9])",
+    re.IGNORECASE,
+)
 UPI_REF_RE = re.compile(r"\bUPI[A-Z]{2}/(?P<value>\d{12})/(?:DR|CR)\b")
 NEFT_REF_RE = re.compile(r"\b(?:IN|YESF|UBIN|HDFC|SBIN|CNRB)[A-Z0-9]{8,}\b")
 FOOTER_RE = re.compile(
@@ -40,16 +47,19 @@ class UnionBankLiteParseResult:
 def _parse_date(value: str | None) -> str | None:
     if not value:
         return None
-    try:
-        return datetime.strptime(value.strip(), "%d-%m-%Y").date().isoformat()
-    except ValueError:
-        return None
+    value = value.strip()
+    for fmt in ("%d-%m-%Y", "%d/%m/%Y"):
+        try:
+            return datetime.strptime(value, fmt).date().isoformat()
+        except ValueError:
+            pass
+    return None
 
 
 def _parse_amount(value: str | None) -> float | None:
     if not value:
         return None
-    return float(value.replace(",", ""))
+    return float(value.replace(",", "").replace(" ", ""))
 
 
 def _extract_period(text: str) -> dict:
@@ -73,12 +83,16 @@ def _page_payload(page, idx: int) -> dict:
     }
 
 
+def _row_start_match(line: str):
+    return SERIAL_ROW_RE.match(line) or DATE_ROW_RE.match(line)
+
+
 def _blocks_from_pages(pages: list[dict]) -> list[dict]:
     blocks: list[dict] = []
     current: dict | None = None
     for page in pages:
         for line in page["text"].splitlines():
-            if ROW_RE.match(line):
+            if _row_start_match(line):
                 if current:
                     blocks.append(current)
                 current = {"page_no": page["page_no"], "lines": [line.rstrip()]}
@@ -91,6 +105,7 @@ def _blocks_from_pages(pages: list[dict]) -> list[dict]:
 
 def _description_from_lines(body: str, continuation: list[str]) -> str:
     body_without_amounts = AMOUNT_RE.sub(" ", body)
+    body_without_amounts = re.sub(r"\b[A-Z]\d{5,}\b", " ", body_without_amounts)
     body_without_amounts = re.sub(r"\bCr\b", " ", body_without_amounts)
     clean_lines = [body_without_amounts, *continuation]
     clean = " ".join(part.strip() for part in clean_lines if part.strip())
@@ -109,7 +124,7 @@ def _ref_from_description(description: str) -> str:
 
 def _parse_block(block: dict, row_idx: int, user_id: str, account_id: str, statement_id: str, group_id: str):
     first = block["lines"][0]
-    match = ROW_RE.match(first)
+    match = _row_start_match(first)
     if not match:
         return None, {"row_idx": row_idx, "page_no": block["page_no"], "reason": "row_start_failed", "lines": block["lines"]}
 
@@ -122,8 +137,15 @@ def _parse_block(block: dict, row_idx: int, user_id: str, account_id: str, state
     txn_amount = _parse_amount(amounts[-2].group("amount"))
     description = _description_from_lines(body, block["lines"][1:])
     direction_token = "/CR/" if "/CR/" in description else "/DR/" if "/DR/" in description else ""
+    txn_suffix = (amounts[-2].group("suffix") or "").lower()
     txn_amount_column = match.start("body") + amounts[-2].start()
-    if direction_token == "/CR/" or (not direction_token and txn_amount_column >= 70):
+    if "cr" in txn_suffix:
+        debit = 0.0
+        credit = txn_amount
+    elif "dr" in txn_suffix:
+        debit = txn_amount
+        credit = 0.0
+    elif direction_token == "/CR/" or (not direction_token and txn_amount_column >= 70):
         debit = 0.0
         credit = txn_amount
     else:
@@ -162,13 +184,16 @@ def _parse_block(block: dict, row_idx: int, user_id: str, account_id: str, state
             "source_row_idx": row_idx,
             "source_kind": "unionbank_liteparse",
             "group_id": group_id,
+            "extraction_tool": "liteparse_v2",
             "raw": {
-                "serial_no": match.group("sno"),
+                "serial_no": match.groupdict().get("sno"),
+                "transaction_id": match.groupdict().get("transaction_id"),
                 "date_text": match.group("date"),
                 "lines": block["lines"],
             },
             "extraction": {
                 "parser": "liteparse",
+                "extraction_tool": "liteparse_v2",
                 "source_kind": "unionbank",
                 "confidence": 0.95,
             },
@@ -218,6 +243,7 @@ def parse_unionbank_pages(
         statement_meta={
             "source_kind": "unionbank_liteparse",
             "parser": "liteparse",
+            "extraction_tool": "liteparse_v2",
             **_extract_period(all_text),
         },
         diagnostics=diagnostics,

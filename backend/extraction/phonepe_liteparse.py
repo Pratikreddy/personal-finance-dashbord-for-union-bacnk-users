@@ -189,9 +189,11 @@ def _parse_block(block: dict, row_idx: int, user_id: str, account_id: str, state
             "source_row_idx": row_idx,
             "source_kind": "phonepe",
             "group_id": "phonepe",
+            "extraction_tool": "liteparse_v2",
             "raw": raw,
             "extraction": {
                 "parser": "liteparse",
+                "extraction_tool": "liteparse_v2",
                 "source_kind": "phonepe",
                 "confidence": 1.0,
             },
@@ -213,6 +215,7 @@ def parse_phonepe_pages(
     statement_meta = {
         "source_kind": "phonepe",
         "parser": "liteparse",
+        "extraction_tool": "liteparse_v2",
         **_extract_period(all_text),
     }
     blocks, transaction_starts = _blocks_from_pages(pages)

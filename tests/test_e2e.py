@@ -127,9 +127,9 @@ class TestE2E(unittest.TestCase):
             INSERT INTO transactions (
                 txn_id, user_id, account_id, statement_id, row_hash, txn_key,
                 txn_date, value_date, description, debit, credit, signed_amount, balance,
-                currency, ref, source_page, source_row_idx, raw, extraction
+                currency, ref, source_page, source_row_idx, raw, extraction, extraction_tool
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 str(uuid4()),
@@ -151,6 +151,7 @@ class TestE2E(unittest.TestCase):
                 0,
                 "{}",
                 "{}",
+                "openai",
             ),
         )
         execute(
@@ -158,9 +159,9 @@ class TestE2E(unittest.TestCase):
             INSERT INTO transactions (
                 txn_id, user_id, account_id, statement_id, row_hash, txn_key,
                 txn_date, value_date, description, debit, credit, signed_amount, balance,
-                currency, ref, source_page, source_row_idx, raw, extraction
+                currency, ref, source_page, source_row_idx, raw, extraction, extraction_tool
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 str(uuid4()),
@@ -182,6 +183,7 @@ class TestE2E(unittest.TestCase):
                 1,
                 "{}",
                 "{}",
+                "liteparse_v2",
             ),
         )
 
@@ -191,6 +193,15 @@ class TestE2E(unittest.TestCase):
         self.assertEqual(len(payload), 1)
         self.assertEqual(payload[0]["occurrence_count"], 2)
         self.assertEqual(sorted(payload[0]["source_statement_ids"]), sorted([stmt1, stmt2]))
+        self.assertEqual(payload[0]["source_extraction_tools"], ["liteparse_v2", "openai"])
+
+        resp = self.client.get(
+            "/transactions",
+            params={"canonical": "false", "extraction_tool": "liteparse_v2"},
+            headers=headers,
+        )
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertEqual(len([row for row in resp.json() if row.get("txn_key") == "dup-key"]), 1)
 
     def test_phonepe_parser_handles_wrapped_amounts(self):
         text = """Transaction Statement for +919999999999

@@ -50,7 +50,18 @@ def _statement_label(row):
     return f"{start.strftime('%b %Y')} -> {end.strftime('%b %Y')}"
 
 
-stmt_options = {f"{_statement_label(s)} | {s.get('filename')}": s.get("statement_id") for s in stmt_list}
+def _tool_label(value: str | None) -> str:
+    labels = {
+        "openai": "OpenAI extraction",
+        "liteparse_v2": "LiteParse v2",
+    }
+    return labels.get(value or "", value or "Unknown")
+
+
+stmt_options = {
+    f"{_statement_label(s)} | {_tool_label(s.get('extraction_tool') or 'openai')} | {s.get('filename')}": s.get("statement_id")
+    for s in stmt_list
+}
 selected = st.selectbox("Statement", list(stmt_options.keys()))
 statement_id = stmt_options[selected]
 
@@ -61,6 +72,11 @@ except Exception as exc:
     st.warning(str(exc))
 
 meta = stmt.get("statement_meta") or {}
+st.caption(
+    f"Extraction tool: {_tool_label(stmt.get('extraction_tool') or meta.get('extraction_tool') or 'openai')} | "
+    f"Source kind: {stmt.get('source_kind') or meta.get('source_kind') or 'unionbank'} | "
+    f"Group: {stmt.get('group_id') or 'default'}"
+)
 if meta:
     st.subheader("Statement Meta")
     st.json(meta)

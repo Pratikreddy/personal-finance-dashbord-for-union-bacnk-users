@@ -255,6 +255,7 @@ def init_db():
             "storage_relpath": "TEXT",
             "source_kind": "TEXT DEFAULT 'unionbank'",
             "group_id": "TEXT",
+            "extraction_tool": "TEXT DEFAULT 'openai'",
         },
     )
     _ensure_columns(conn, "counterparty_aliases", {"entity_id": "TEXT"})
@@ -266,10 +267,12 @@ def init_db():
             "signed_amount": "REAL",
             "source_kind": "TEXT DEFAULT 'unionbank'",
             "group_id": "TEXT",
+            "extraction_tool": "TEXT DEFAULT 'openai'",
         },
     )
     _ensure_columns(conn, "txn_labels", {"txn_key": "TEXT"})
     _backfill_group_fields(conn)
+    _backfill_extraction_tool(conn)
 
     cur.execute(
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_statements_user_doc ON statements(user_id, doc_hash)"
@@ -281,6 +284,8 @@ def init_db():
     cur.execute("CREATE INDEX IF NOT EXISTS idx_txn_user_key ON transactions(user_id, txn_key)")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_statements_user_group ON statements(user_id, group_id)")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_txn_user_group_date ON transactions(user_id, group_id, txn_date)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_statements_user_tool ON statements(user_id, extraction_tool)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_txn_user_tool_date ON transactions(user_id, extraction_tool, txn_date)")
     cur.execute(
         "CREATE INDEX IF NOT EXISTS idx_alerts_user_sev_created ON alerts(user_id, severity, created_at)"
     )
@@ -337,6 +342,46 @@ def _backfill_group_fields(conn: sqlite3.Connection):
         UPDATE transactions
         SET group_id = COALESCE(NULLIF(account_id, ''), 'default')
         WHERE group_id IS NULL OR group_id = ''
+        """
+    )
+    conn.commit()
+
+
+def _backfill_extraction_tool(conn: sqlite3.Connection):
+    conn.execute(
+        """
+        UPDATE statements
+        SET extraction_tool = 'openai'
+        WHERE extraction_tool IS NULL OR extraction_tool = ''
+        """
+    )
+    conn.execute(
+        """
+        UPDATE transactions
+        SET extraction_tool = 'openai'
+        WHERE extraction_tool IS NULL OR extraction_tool = ''
+        """
+    )
+    conn.execute(
+        """
+        UPDATE statements
+        SET extraction_tool = 'liteparse_v2'
+        WHERE source_kind IN ('phonepe', 'unionbank_liteparse')
+           OR (
+                json_valid(COALESCE(statement_meta, '{}'))
+                AND json_extract(COALESCE(statement_meta, '{}'), '$.parser') = 'liteparse'
+           )
+        """
+    )
+    conn.execute(
+        """
+        UPDATE transactions
+        SET extraction_tool = 'liteparse_v2'
+        WHERE source_kind IN ('phonepe', 'unionbank_liteparse')
+           OR (
+                json_valid(COALESCE(extraction, '{}'))
+                AND json_extract(COALESCE(extraction, '{}'), '$.parser') = 'liteparse'
+           )
         """
     )
     conn.commit()

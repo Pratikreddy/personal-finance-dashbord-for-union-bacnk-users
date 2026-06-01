@@ -98,11 +98,14 @@ def _canonicalize_rows(rows):
             {
                 "rows": [],
                 "statement_ids": set(),
+                "extraction_tools": set(),
             },
         )
         bucket["rows"].append(dict(row))
         if row.get("statement_id"):
             bucket["statement_ids"].add(row["statement_id"])
+        if row.get("extraction_tool"):
+            bucket["extraction_tools"].add(row["extraction_tool"])
 
     output = []
     for key, bucket in groups.items():
@@ -110,6 +113,7 @@ def _canonicalize_rows(rows):
         rep["txn_key"] = key
         rep["occurrence_count"] = len(bucket["rows"])
         rep["source_statement_ids"] = sorted(bucket["statement_ids"])
+        rep["source_extraction_tools"] = sorted(bucket["extraction_tools"])
         output.append(rep)
 
     output.sort(key=lambda row: (row.get("txn_date") or "", row.get("txn_key") or ""))
@@ -134,6 +138,8 @@ def _fetch_transactions(
     start: str | None,
     end: str | None,
     group_id: str | None = None,
+    extraction_tool: str | None = None,
+    canonical: bool = True,
 ):
     sql = "SELECT * FROM transactions WHERE user_id = ?"
     params = [user_id]
@@ -143,6 +149,9 @@ def _fetch_transactions(
     if group_id:
         sql += " AND group_id = ?"
         params.append(group_id)
+    if extraction_tool:
+        sql += " AND extraction_tool = ?"
+        params.append(extraction_tool)
     if start or end:
         if start:
             sql += " AND txn_date >= ?"
@@ -151,7 +160,8 @@ def _fetch_transactions(
             sql += " AND txn_date <= ?"
             params.append(end)
     sql += " ORDER BY txn_date ASC"
-    return _canonicalize_rows(fetch_all(sql, tuple(params)))
+    rows = fetch_all(sql, tuple(params))
+    return _canonicalize_rows(rows) if canonical else rows
 
 
 def _load_label_rules(user_id: str):
@@ -385,12 +395,14 @@ def update_local_settings(payload: LocalSettingsUpdate, user=Depends(get_current
 def get_transactions(
     account_id: str | None = None,
     group_id: str | None = None,
+    extraction_tool: str | None = None,
+    canonical: bool = True,
     start: str | None = Query(None, alias="from"),
     end: str | None = Query(None, alias="to"),
     counterparty: str | None = None,
     user=Depends(get_current_user),
 ):
-    rows = _fetch_transactions(user.get("user_id"), account_id, start, end, group_id)
+    rows = _fetch_transactions(user.get("user_id"), account_id, start, end, group_id, extraction_tool, canonical)
     alias_rules = _load_alias_rules(user.get("user_id"))
     label_rules = _load_label_rules(user.get("user_id"))
     rows = _enrich_rows(rows, alias_rules)
@@ -921,7 +933,15 @@ def analytics_statement_metrics(user=Depends(get_current_user)):
 @router.get("/analytics/extraction")
 def analytics_extraction(statement_id: str | None = None, user=Depends(get_current_user)):
     sql = """
-        SELECT p.statement_id, p.page_no, p.llm_meta, p.raw_json, s.filename
+        SELECT
+            p.statement_id,
+            p.page_no,
+            p.llm_meta,
+            p.raw_json,
+            s.filename,
+            s.source_kind,
+            s.group_id,
+            s.extraction_tool
         FROM pages p
         JOIN statements s ON s.statement_id = p.statement_id
         WHERE s.user_id = ?
@@ -950,6 +970,9 @@ def analytics_extraction(statement_id: str | None = None, user=Depends(get_curre
             {
                 "statement_id": row.get("statement_id"),
                 "filename": row.get("filename"),
+                "source_kind": row.get("source_kind"),
+                "group_id": row.get("group_id"),
+                "extraction_tool": row.get("extraction_tool") or "openai",
                 "page_no": row.get("page_no"),
                 "warnings_count": len(warnings),
                 "llm_meta": llm_meta,

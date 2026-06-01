@@ -25,7 +25,15 @@ def existing_statement(user_id: str, doc_hash: str):
     )
 
 
-def store_parsed_statement(path: Path, parsed, user_id: str, account_id: str, group_id: str, source_kind: str) -> dict:
+def store_parsed_statement(
+    path: Path,
+    parsed,
+    user_id: str,
+    account_id: str,
+    group_id: str,
+    source_kind: str,
+    extraction_tool: str = "liteparse_v2",
+) -> dict:
     existing = existing_statement(user_id, parsed.doc_hash)
     if existing:
         return {
@@ -68,9 +76,9 @@ def store_parsed_statement(path: Path, parsed, user_id: str, account_id: str, gr
             INSERT INTO statements (
                 statement_id, user_id, account_id, filename, storage_relpath, doc_hash,
                 created_at, status, earliest_date, latest_date, missing_months, statement_meta,
-                alerts, source_kind, group_id
+                alerts, source_kind, group_id, extraction_tool
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 statement_id,
@@ -88,6 +96,7 @@ def store_parsed_statement(path: Path, parsed, user_id: str, account_id: str, gr
                 1 if status == "needs_review" else 0,
                 source_kind,
                 group_id,
+                extraction_tool,
             ),
         )
     except sqlite3.IntegrityError:
@@ -119,7 +128,7 @@ def store_parsed_statement(path: Path, parsed, user_id: str, account_id: str, gr
                     "text_chars": len(page.get("text") or ""),
                 }
             ),
-            dumps_compact({"parser": "liteparse", "source_kind": source_kind}),
+            dumps_compact({"parser": "liteparse", "source_kind": source_kind, "extraction_tool": extraction_tool}),
         )
         for page in parsed.pages
     ]
@@ -155,6 +164,7 @@ def store_parsed_statement(path: Path, parsed, user_id: str, account_id: str, gr
             dumps_compact(row.get("extraction") or {}),
             row.get("source_kind"),
             row.get("group_id"),
+            row.get("extraction_tool") or extraction_tool,
         )
         for row in parsed.rows
     ]
@@ -164,9 +174,10 @@ def store_parsed_statement(path: Path, parsed, user_id: str, account_id: str, gr
             INSERT INTO transactions (
                 txn_id, user_id, account_id, statement_id, row_hash, txn_key,
                 txn_date, value_date, description, debit, credit, signed_amount, balance,
-                currency, ref, source_page, source_row_idx, raw, extraction, source_kind, group_id
+                currency, ref, source_page, source_row_idx, raw, extraction, source_kind, group_id,
+                extraction_tool
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             txn_rows,
         )

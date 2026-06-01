@@ -19,9 +19,17 @@ except Exception as exc:
     st.error(str(exc))
     st.stop()
 
+def _tool_label(value: str | None) -> str:
+    labels = {
+        "openai": "OpenAI extraction",
+        "liteparse_v2": "LiteParse v2",
+    }
+    return labels.get(value or "", value or "Unknown")
+
+
 options = {"All statements": None}
 for s in stmt_list:
-    label = f"{s.get('filename')} ({s.get('statement_id')})"
+    label = f"{_tool_label(s.get('extraction_tool') or 'openai')} | {s.get('filename')} ({s.get('statement_id')})"
     options[label] = s.get("statement_id")
 
 selection = st.selectbox("Statement", list(options.keys()))
@@ -43,6 +51,8 @@ for row in rows:
     flat_rows.append(
         {
             "filename": row.get("filename"),
+            "extraction_tool": _tool_label(row.get("extraction_tool") or "openai"),
+            "source_kind": row.get("source_kind"),
             "page_no": row.get("page_no"),
             "warnings": row.get("warnings_count"),
             "elapsed_sec": meta.get("elapsed_sec"),

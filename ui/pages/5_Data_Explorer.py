@@ -104,6 +104,14 @@ def _transaction_option(row):
     return f"{row.get('txn_date') or 'no-date'} | {_amount_label(row)} | {row.get('description') or 'no-description'}"
 
 
+def _tool_label(value: str | None) -> str:
+    labels = {
+        "openai": "OpenAI extraction",
+        "liteparse_v2": "LiteParse v2",
+    }
+    return labels.get(value or "", value or "Unknown")
+
+
 try:
     statement_rows = statements(token)
 except Exception as exc:
@@ -134,7 +142,7 @@ years = sorted(years, reverse=True)
 months = sorted(months, reverse=True)
 latest_scope_date = latest_scope_date or date.today()
 
-scope = st.radio("View", ["All", "Year", "Month", "Day"], horizontal=True, index=2)
+scope = st.radio("View", ["All", "Year", "Month", "Day"], horizontal=True, index=0)
 scope_choice = None
 if scope == "Year" and years:
     scope_choice = st.selectbox("Year", years, index=0)
@@ -144,27 +152,50 @@ elif scope == "Day":
     scope_choice = st.date_input("Day", value=latest_scope_date).isoformat()
 
 start_value, end_value = _scope_bounds(scope, scope_choice)
+tool_values = sorted({row.get("extraction_tool") or "openai" for row in statement_rows})
+tool_options = {"All tools": None}
+tool_options.update({_tool_label(value): value for value in tool_values})
+tool_choice = st.selectbox("Extraction tool", list(tool_options.keys()))
+row_mode = st.radio("Rows", ["All extracted rows", "Canonical ledger"], horizontal=True, index=0)
 try:
-    rows = transactions(token, start=start_value, end=end_value)
+    rows = transactions(
+        token,
+        start=start_value,
+        end=end_value,
+        extraction_tool=tool_options[tool_choice],
+        canonical=row_mode == "Canonical ledger",
+    )
 except Exception as exc:
     st.error(str(exc))
     st.stop()
 
-matching_statements = [row for row in statement_rows if _scope_matches_statement(row, start_value, end_value)]
+selected_tool = tool_options[tool_choice]
+matching_statements = [
+    row
+    for row in statement_rows
+    if _scope_matches_statement(row, start_value, end_value)
+    and (not selected_tool or (row.get("extraction_tool") or "openai") == selected_tool)
+]
 duplicates_collapsed = sum(int(row.get("occurrence_count") or 1) for row in rows) - len(rows)
 verified_count = sum(1 for row in rows if row.get("txn_key") and row.get("txn_date") and row.get("signed_amount") is not None)
+tool_counts = {}
+for row in rows:
+    tool = row.get("extraction_tool") or "unknown"
+    tool_counts[tool] = tool_counts.get(tool, 0) + 1
 
-summary_col1, summary_col2, summary_col3 = st.columns(3)
+summary_col1, summary_col2, summary_col3, summary_col4 = st.columns(4)
 with summary_col1:
-    st.metric("Transactions", len(rows))
+    st.metric("Rows", len(rows))
 with summary_col2:
-    st.metric("Duplicates collapsed", duplicates_collapsed)
+    st.metric("OpenAI", tool_counts.get("openai", 0))
 with summary_col3:
+    st.metric("LiteParse v2", tool_counts.get("liteparse_v2", 0))
+with summary_col4:
     st.metric("Verified transactions", verified_count)
 
 scope_label = scope if scope == "All" else f"{scope}: {scope_choice}"
 st.caption(
-    f"{scope_label}. Views are built from the canonical ledger by transaction date, not by PDF filename. "
+    f"{scope_label}. {row_mode}. Extraction tool tags show which parser produced each row. "
     "Statement PDFs are source documents only."
 )
 
@@ -177,6 +208,9 @@ with st.expander("Statement sources for this view", expanded=False):
                         "period": _statement_label(row),
                         "stored_pdf": row.get("storage_relpath") or row.get("filename"),
                         "original_name": row.get("filename"),
+                        "extraction_tool": _tool_label(row.get("extraction_tool") or "openai"),
+                        "source_kind": row.get("source_kind"),
+                        "group_id": row.get("group_id"),
                         "status": row.get("status"),
                         "alerts": row.get("alerts"),
                     }
@@ -230,7 +264,28 @@ else:
 
 st.subheader("Transactions")
 if rows:
-    render_table(pd.DataFrame(rows))
+    frame = pd.DataFrame(rows)
+    preferred = [
+        "txn_date",
+        "description",
+        "debit",
+        "credit",
+        "signed_amount",
+        "balance",
+        "ref",
+        "extraction_tool",
+        "source_kind",
+        "group_id",
+        "filename",
+        "statement_id",
+        "source_page",
+        "source_row_idx",
+        "txn_key",
+        "occurrence_count",
+        "source_extraction_tools",
+    ]
+    ordered = [col for col in preferred if col in frame.columns] + [col for col in frame.columns if col not in preferred]
+    render_table(frame[ordered])
 else:
     st.info("No transactions found for this scope.")
 
