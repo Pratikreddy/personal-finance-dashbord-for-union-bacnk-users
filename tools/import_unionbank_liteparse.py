@@ -34,7 +34,15 @@ def main() -> int:
         path = Path(raw_path).expanduser().resolve()
         statement_id = str(uuid4())
         parsed = parse_unionbank_pdf(path, args.password, user["user_id"], account["account_id"], statement_id, args.group_id)
-        result = store_parsed_statement(path, parsed, user["user_id"], account["account_id"], args.group_id, "unionbank_liteparse")
+        result = store_parsed_statement(
+            path,
+            parsed,
+            user["user_id"],
+            account["account_id"],
+            args.group_id,
+            "unionbank_liteparse",
+            source_password=args.password,
+        )
         results.append(result)
         diagnostics = result.get("diagnostics") or {}
         print(

@@ -91,3 +91,11 @@ class EntityCreate(BaseModel):
     canonical_name: str
     bucket_id: Optional[str] = None
     kind: str = "unknown"
+
+
+class TransactionGroupCreate(BaseModel):
+    name: str
+
+
+class TransactionGroupMembersCreate(BaseModel):
+    txn_keys: List[str]

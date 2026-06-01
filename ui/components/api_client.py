@@ -194,6 +194,7 @@ def transactions(
     start: str | None = None,
     end: str | None = None,
     group_id: str | None = None,
+    source_kind: str | None = None,
     extraction_tool: str | None = None,
     canonical: bool = True,
 ):
@@ -201,7 +202,9 @@ def transactions(
     if account_id:
         params["account_id"] = account_id
     if group_id:
-        params["group_id"] = group_id
+        params["source_group_id"] = group_id
+    if source_kind:
+        params["source_kind"] = source_kind
     if extraction_tool:
         params["extraction_tool"] = extraction_tool
     if not canonical:
@@ -211,6 +214,29 @@ def transactions(
     if end:
         params["to"] = end
     return request("GET", "/transactions", token, params=params)
+
+
+def transaction_groups(token: str):
+    return request("GET", "/transaction_groups", token)
+
+
+def create_transaction_group(token: str, name: str):
+    return request("POST", "/transaction_groups", token, json={"name": name})
+
+
+def transaction_group_members(token: str, group_id: str):
+    return request("GET", f"/transaction_groups/{group_id}/members", token)
+
+
+def add_transaction_group_members(token: str, group_id: str, txn_keys: list[str]):
+    return request("POST", f"/transaction_groups/{group_id}/members", token, json={"txn_keys": txn_keys})
+
+
+def transaction_group_suggestions(token: str, txn_key: str, group_id: str | None = None, limit: int = 50):
+    params = {"txn_key": txn_key, "limit": limit}
+    if group_id:
+        params["group_id"] = group_id
+    return request("GET", "/transaction_group_suggestions", token, params=params)
 
 
 def transactions_by_counterparty(

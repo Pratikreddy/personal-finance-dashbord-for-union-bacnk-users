@@ -194,6 +194,30 @@ def init_db():
     )
     cur.execute(
         """
+        CREATE TABLE IF NOT EXISTS transaction_groups (
+            group_id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            name TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            UNIQUE (user_id, name)
+        )
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS transaction_group_members (
+            member_id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            group_id TEXT NOT NULL,
+            txn_key TEXT NOT NULL,
+            ref TEXT,
+            created_at TEXT NOT NULL,
+            UNIQUE (user_id, group_id, txn_key)
+        )
+        """
+    )
+    cur.execute(
+        """
         CREATE TABLE IF NOT EXISTS counterparty_entities (
             entity_id TEXT PRIMARY KEY,
             user_id TEXT NOT NULL,
@@ -297,6 +321,9 @@ def init_db():
     cur.execute("CREATE INDEX IF NOT EXISTS idx_aliases_entity ON counterparty_aliases(entity_id)")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_entities_user ON counterparty_entities(user_id)")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_buckets_user ON analysis_buckets(user_id)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_txn_groups_user ON transaction_groups(user_id, name)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_txn_group_members_user_key ON transaction_group_members(user_id, txn_key)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_txn_group_members_group ON transaction_group_members(group_id)")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_settings_user_key ON local_settings(user_id, setting_key)")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_jobs_user_created ON extract_jobs(user_id, created_at)")
     conn.commit()

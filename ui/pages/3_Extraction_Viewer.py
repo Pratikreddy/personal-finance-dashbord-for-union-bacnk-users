@@ -2,13 +2,12 @@ from __future__ import annotations
 
 import json
 from datetime import datetime
-from pathlib import Path
 
 import pandas as pd
 import streamlit as st
 
-from backend.settings import ARTIFACT_ROOT
 from components.api_client import statements, statement, request
+from components.extraction_images import render_page_image_or_text
 from components.local_mode import ensure_local_mode
 from components.tables import render_table
 from components.styles import apply_styles
@@ -77,14 +76,6 @@ st.caption(
     f"Source kind: {stmt.get('source_kind') or meta.get('source_kind') or 'unionbank'} | "
     f"Group: {stmt.get('group_id') or 'default'}"
 )
-if meta:
-    st.subheader("Statement Meta")
-    st.json(meta)
-    if meta.get("_llm_meta"):
-        st.caption("Metadata extraction timing/cost")
-        st.json(meta.get("_llm_meta"))
-else:
-    st.caption("No statement metadata found.")
 
 pages = request("GET", "/pages", st.session_state.token, params={"statement_id": statement_id})
 if not pages:
@@ -101,34 +92,36 @@ if not page:
 col1, col2 = st.columns([1, 1])
 
 with col1:
-    image_path = page.get("image_path")
-    image_file = Path(image_path) if image_path else None
-    if image_file and not image_file.exists():
-        image_file = ARTIFACT_ROOT / statement_id / image_file.name
-    if image_file and not image_file.exists():
-        matches = list((ARTIFACT_ROOT).rglob(image_file.name))
-        if matches:
-            image_file = matches[0]
-    if image_file and image_file.exists():
-        st.image(str(image_file), caption=f"Page {page_no}")
-    else:
-        st.warning("Image not found")
+    raw = page.get("raw_json") or {}
+    render_page_image_or_text(page, stmt, statement_id, page_no)
 
 with col2:
-    raw = page.get("raw_json") or {}
-    st.subheader("Raw JSON")
-    st.text_area(
-        "raw_json",
-        value=json.dumps(raw, indent=2),
-        height=420,
-        label_visibility="collapsed",
-    )
-    llm_meta = page.get("llm_meta") or {}
-    if llm_meta:
-        st.subheader("LLM Metrics")
-        st.json(llm_meta)
-    rows = raw.get("rows") or []
+    rows = page.get("extracted_rows") or raw.get("rows") or []
+    st.subheader("Extracted Rows")
     if rows:
         df = pd.DataFrame(rows)
-        st.subheader("Rows")
         render_table(df)
+    else:
+        st.caption("No extracted rows recorded for this page.")
+
+    with st.expander("Raw page JSON", expanded=False):
+        st.text_area(
+            "raw_json",
+            value=json.dumps(raw, indent=2),
+            height=420,
+            label_visibility="collapsed",
+        )
+
+    llm_meta = page.get("llm_meta") or {}
+    if llm_meta:
+        with st.expander("Page extraction metadata", expanded=False):
+            st.json(llm_meta)
+
+with st.expander("Statement metadata", expanded=False):
+    if meta:
+        st.json(meta)
+        if meta.get("_llm_meta"):
+            st.caption("Metadata extraction timing/cost")
+            st.json(meta.get("_llm_meta"))
+    else:
+        st.caption("No statement metadata found.")

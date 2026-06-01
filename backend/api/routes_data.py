@@ -26,6 +26,8 @@ from backend.db.schemas import (
     MonthlyAnalytics,
     LabelRuleCreate,
     TxnLabelCreate,
+    TransactionGroupCreate,
+    TransactionGroupMembersCreate,
     CounterpartyAliasCreate,
     CounterpartyAliasBulkCreate,
 )
@@ -46,6 +48,7 @@ from backend.utils.txn_features import (
 
 router = APIRouter(tags=["data"])
 ENTITY_KINDS = {"person", "merchant", "bank", "unknown"}
+PRIMARY_LEDGER_SOURCE_KINDS = ("unionbank", "unionbank_liteparse")
 
 
 def _local_settings_defaults():
@@ -123,7 +126,7 @@ def _canonicalize_rows(rows):
 def _serialize(doc):
     if not doc:
         return doc
-    for key in ("missing_months", "raw_json", "llm_meta", "details", "statement_meta"):
+    for key in ("missing_months", "raw_json", "llm_meta", "details", "statement_meta", "raw", "extraction"):
         if key in doc and isinstance(doc[key], str):
             try:
                 doc[key] = json.loads(doc[key])
@@ -137,18 +140,27 @@ def _fetch_transactions(
     account_id: str | None,
     start: str | None,
     end: str | None,
-    group_id: str | None = None,
+    source_group_id: str | None = None,
     extraction_tool: str | None = None,
     canonical: bool = True,
+    source_kind: str | None = None,
+    include_parallel: bool = False,
 ):
     sql = "SELECT * FROM transactions WHERE user_id = ?"
     params = [user_id]
     if account_id:
         sql += " AND account_id = ?"
         params.append(account_id)
-    if group_id:
+    if source_group_id:
         sql += " AND group_id = ?"
-        params.append(group_id)
+        params.append(source_group_id)
+    elif source_kind:
+        sql += " AND source_kind = ?"
+        params.append(source_kind)
+    elif not include_parallel:
+        placeholders = ",".join(["?"] * len(PRIMARY_LEDGER_SOURCE_KINDS))
+        sql += f" AND COALESCE(source_kind, 'unionbank') IN ({placeholders})"
+        params.extend(PRIMARY_LEDGER_SOURCE_KINDS)
     if extraction_tool:
         sql += " AND extraction_tool = ?"
         params.append(extraction_tool)
@@ -162,6 +174,60 @@ def _fetch_transactions(
     sql += " ORDER BY txn_date ASC"
     rows = fetch_all(sql, tuple(params))
     return _canonicalize_rows(rows) if canonical else rows
+
+
+def _attach_manual_groups(rows: list[dict], user_id: str):
+    txn_keys = sorted({row.get("txn_key") for row in rows if row.get("txn_key")})
+    if not txn_keys:
+        return rows
+    placeholders = ",".join(["?"] * len(txn_keys))
+    memberships = fetch_all(
+        f"""
+        SELECT
+            m.txn_key,
+            g.group_id,
+            g.name
+        FROM transaction_group_members m
+        JOIN transaction_groups g ON g.group_id = m.group_id
+        WHERE m.user_id = ?
+          AND m.txn_key IN ({placeholders})
+        ORDER BY g.name ASC
+        """,
+        (user_id, *txn_keys),
+    )
+    by_key: dict[str, list[dict]] = defaultdict(list)
+    for membership in memberships:
+        by_key[membership["txn_key"]].append(
+            {
+                "group_id": membership["group_id"],
+                "name": membership["name"],
+            }
+        )
+    for row in rows:
+        row["manual_groups"] = by_key.get(row.get("txn_key"), [])
+    return rows
+
+
+def _primary_ledger_filter_sql(alias: str = "") -> str:
+    prefix = f"{alias}." if alias else ""
+    return f"COALESCE({prefix}source_kind, 'unionbank') IN ('unionbank', 'unionbank_liteparse')"
+
+
+def _direction_key(row: dict) -> str:
+    amount = row.get("signed_amount")
+    if amount is None:
+        amount = float(row.get("credit") or 0.0) - float(row.get("debit") or 0.0)
+    amount = float(amount or 0.0)
+    if amount > 0:
+        return "credit"
+    if amount < 0:
+        return "debit"
+    return "zero"
+
+
+def _counterparty_key_for_row(row: dict) -> str:
+    description = row.get("description") or ""
+    return alias_key(extract_counterparty(description) or normalize_counterparty(description))
 
 
 def _load_label_rules(user_id: str):
@@ -394,7 +460,8 @@ def update_local_settings(payload: LocalSettingsUpdate, user=Depends(get_current
 @router.get("/transactions")
 def get_transactions(
     account_id: str | None = None,
-    group_id: str | None = None,
+    source_group_id: str | None = None,
+    source_kind: str | None = None,
     extraction_tool: str | None = None,
     canonical: bool = True,
     start: str | None = Query(None, alias="from"),
@@ -402,11 +469,22 @@ def get_transactions(
     counterparty: str | None = None,
     user=Depends(get_current_user),
 ):
-    rows = _fetch_transactions(user.get("user_id"), account_id, start, end, group_id, extraction_tool, canonical)
+    rows = _fetch_transactions(
+        user.get("user_id"),
+        account_id,
+        start,
+        end,
+        source_group_id=source_group_id,
+        extraction_tool=extraction_tool,
+        canonical=canonical,
+        source_kind=source_kind,
+        include_parallel=False,
+    )
     alias_rules = _load_alias_rules(user.get("user_id"))
     label_rules = _load_label_rules(user.get("user_id"))
     rows = _enrich_rows(rows, alias_rules)
     rows = _apply_labels(rows, user.get("user_id"), label_rules, alias_rules)
+    rows = _attach_manual_groups(rows, user.get("user_id"))
     if counterparty:
         needle = counterparty.lower()
         rows = [
@@ -487,6 +565,222 @@ def list_txn_labels(txn_key: str | None = None, user=Depends(get_current_user)):
         params.extend([txn_key, txn_key])
     sql += " ORDER BY created_at DESC"
     return fetch_all(sql, tuple(params))
+
+
+@router.post("/transaction_groups")
+def create_transaction_group(payload: TransactionGroupCreate, user=Depends(get_current_user)):
+    name = payload.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="name is required")
+    now = datetime.now(timezone.utc).isoformat()
+    group_id = str(uuid4())
+    execute(
+        """
+        INSERT INTO transaction_groups (group_id, user_id, name, created_at)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(user_id, name)
+        DO UPDATE SET name = excluded.name
+        """,
+        (group_id, user.get("user_id"), name, now),
+    )
+    return fetch_one(
+        """
+        SELECT group_id, name, created_at
+        FROM transaction_groups
+        WHERE user_id = ? AND name = ?
+        """,
+        (user.get("user_id"), name),
+    )
+
+
+@router.get("/transaction_groups")
+def list_transaction_groups(user=Depends(get_current_user)):
+    return fetch_all(
+        """
+        SELECT
+            g.group_id,
+            g.name,
+            g.created_at,
+            COUNT(m.member_id) AS member_count
+        FROM transaction_groups g
+        LEFT JOIN transaction_group_members m ON m.group_id = g.group_id
+        WHERE g.user_id = ?
+        GROUP BY g.group_id
+        ORDER BY g.name ASC
+        """,
+        (user.get("user_id"),),
+    )
+
+
+def _get_transaction_group(user_id: str, group_id: str):
+    group = fetch_one(
+        "SELECT group_id, name, created_at FROM transaction_groups WHERE user_id = ? AND group_id = ?",
+        (user_id, group_id),
+    )
+    if not group:
+        raise HTTPException(status_code=404, detail="Transaction group not found")
+    return group
+
+
+@router.post("/transaction_groups/{group_id}/members")
+def add_transaction_group_members(
+    group_id: str,
+    payload: TransactionGroupMembersCreate,
+    user=Depends(get_current_user),
+):
+    user_id = user.get("user_id")
+    _get_transaction_group(user_id, group_id)
+    txn_keys = []
+    seen = set()
+    for raw_key in payload.txn_keys:
+        key = (raw_key or "").strip()
+        if key and key not in seen:
+            seen.add(key)
+            txn_keys.append(key)
+    if not txn_keys:
+        raise HTTPException(status_code=400, detail="txn_keys are required")
+
+    placeholders = ",".join(["?"] * len(txn_keys))
+    existing = fetch_all(
+        f"""
+        SELECT txn_key, MAX(ref) AS ref
+        FROM transactions
+        WHERE user_id = ?
+          AND txn_key IN ({placeholders})
+          AND COALESCE(source_kind, 'unionbank') IN ('unionbank', 'unionbank_liteparse')
+        GROUP BY txn_key
+        """,
+        (user_id, *txn_keys),
+    )
+    now = datetime.now(timezone.utc).isoformat()
+    rows = [
+        (str(uuid4()), user_id, group_id, row["txn_key"], row.get("ref"), now)
+        for row in existing
+        if row.get("txn_key")
+    ]
+    if rows:
+        executemany(
+            """
+            INSERT OR IGNORE INTO transaction_group_members
+                (member_id, user_id, group_id, txn_key, ref, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            rows,
+        )
+    return {"group_id": group_id, "requested": len(txn_keys), "matched": len(rows)}
+
+
+@router.get("/transaction_groups/{group_id}/members")
+def list_transaction_group_members(group_id: str, user=Depends(get_current_user)):
+    user_id = user.get("user_id")
+    _get_transaction_group(user_id, group_id)
+    rows = fetch_all(
+        """
+        SELECT t.*, m.created_at AS grouped_at
+        FROM transaction_group_members m
+        JOIN transactions t ON t.user_id = m.user_id AND t.txn_key = m.txn_key
+        WHERE m.user_id = ? AND m.group_id = ?
+          AND COALESCE(t.source_kind, 'unionbank') IN ('unionbank', 'unionbank_liteparse')
+        GROUP BY t.txn_key
+        ORDER BY t.txn_date ASC, t.description ASC
+        """,
+        (user_id, group_id),
+    )
+    return _attach_manual_groups([_serialize(row) for row in rows], user_id)
+
+
+@router.get("/transaction_group_suggestions")
+def transaction_group_suggestions(
+    txn_key: str,
+    group_id: str | None = None,
+    limit: int = 50,
+    user=Depends(get_current_user),
+):
+    user_id = user.get("user_id")
+    if group_id:
+        _get_transaction_group(user_id, group_id)
+    selected = fetch_one(
+        """
+        SELECT txn_key, ref, description, debit, credit, signed_amount
+        FROM transactions
+        WHERE user_id = ? AND txn_key = ?
+          AND COALESCE(source_kind, 'unionbank') IN ('unionbank', 'unionbank_liteparse')
+        LIMIT 1
+        """,
+        (user_id, txn_key),
+    )
+    if not selected:
+        raise HTTPException(status_code=404, detail="Transaction not found")
+
+    selected_ref = (selected.get("ref") or "").strip()
+    max_rows = max(1, min(limit, 200))
+
+    def membership_exclusion() -> tuple[str, list]:
+        if not group_id:
+            return "", []
+        return (
+            """
+            AND NOT EXISTS (
+                SELECT 1
+                FROM transaction_group_members m
+                WHERE m.user_id = transactions.user_id
+                  AND m.group_id = ?
+                  AND m.txn_key = transactions.txn_key
+            )
+            """,
+            [group_id],
+        )
+
+    rows = []
+    reason = "same_counterparty_direction"
+    if selected_ref:
+        exclusion_sql, exclusion_params = membership_exclusion()
+        rows = fetch_all(
+            f"""
+            SELECT *
+            FROM transactions
+            WHERE user_id = ?
+              AND COALESCE(source_kind, 'unionbank') IN ('unionbank', 'unionbank_liteparse')
+              AND COALESCE(ref, '') = ?
+              AND txn_key != ?
+              {exclusion_sql}
+            GROUP BY txn_key
+            ORDER BY txn_date ASC, source_kind ASC, extraction_tool ASC
+            LIMIT ?
+            """,
+            (user_id, selected_ref, txn_key, *exclusion_params, max_rows),
+        )
+        if rows:
+            reason = "same_ref"
+
+    if not rows:
+        selected_counterparty = _counterparty_key_for_row(selected)
+        selected_direction = _direction_key(selected)
+        if selected_counterparty:
+            exclusion_sql, exclusion_params = membership_exclusion()
+            candidates = fetch_all(
+                f"""
+                SELECT *
+                FROM transactions
+                WHERE user_id = ?
+                  AND COALESCE(source_kind, 'unionbank') IN ('unionbank', 'unionbank_liteparse')
+                  AND txn_key != ?
+                  {exclusion_sql}
+                GROUP BY txn_key
+                ORDER BY txn_date DESC, source_kind ASC, extraction_tool ASC
+                LIMIT 1000
+                """,
+                (user_id, txn_key, *exclusion_params),
+            )
+            rows = [
+                row
+                for row in candidates
+                if _counterparty_key_for_row(row) == selected_counterparty
+                and _direction_key(row) == selected_direction
+            ][:max_rows]
+
+    output = _attach_manual_groups([_serialize(row) for row in rows], user_id)
+    return {"reason": reason, "ref": selected_ref or None, "rows": output}
 
 
 @router.post("/aliases/counterparties")
@@ -671,10 +965,42 @@ def get_alerts(severity: str | None = None, user=Depends(get_current_user)):
 @router.get("/pages")
 def get_pages(statement_id: str, user=Depends(get_current_user)):
     pages = fetch_all(
-        "SELECT * FROM pages WHERE statement_id = ? ORDER BY page_no ASC",
-        (statement_id,),
+        """
+        SELECT p.*
+        FROM pages p
+        JOIN statements s ON s.statement_id = p.statement_id
+        WHERE p.statement_id = ?
+          AND s.user_id = ?
+        ORDER BY p.page_no ASC
+        """,
+        (statement_id, user.get("user_id")),
     )
-    return [_serialize(p) for p in pages]
+    txns = fetch_all(
+        """
+        SELECT
+            txn_id, statement_id, txn_key, txn_date, value_date, description,
+            debit, credit, signed_amount, balance, currency, ref,
+            source_page, source_row_idx, source_kind, group_id, extraction_tool,
+            raw, extraction
+        FROM transactions
+        WHERE statement_id = ?
+          AND user_id = ?
+        ORDER BY source_page ASC, source_row_idx ASC, txn_date ASC
+        """,
+        (statement_id, user.get("user_id")),
+    )
+    rows_by_page: dict[int, list[dict]] = defaultdict(list)
+    for txn in txns:
+        page_no = int(txn.get("source_page") or 0)
+        rows_by_page[page_no].append(_serialize(txn))
+
+    output = []
+    for page in pages:
+        doc = _serialize(page)
+        page_no = int(doc.get("page_no") or 0)
+        doc["extracted_rows"] = rows_by_page.get(page_no, [])
+        output.append(doc)
+    return output
 
 
 @router.get("/analytics/monthly", response_model=MonthlyAnalytics)

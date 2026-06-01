@@ -5,9 +5,17 @@ from pathlib import Path
 import fitz
 
 
-def render_pdf_to_images(pdf_bytes: bytes, out_dir: Path, dpi: int = 180) -> list[str]:
+def render_pdf_to_images(
+    pdf_bytes: bytes,
+    out_dir: Path,
+    dpi: int = 180,
+    password: str | None = None,
+) -> list[str]:
     out_dir.mkdir(parents=True, exist_ok=True)
     doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+    if doc.needs_pass:
+        if not password or not doc.authenticate(password):
+            raise ValueError("PDF password is required to render page images")
     image_paths = []
     zoom = dpi / 72.0
     mat = fitz.Matrix(zoom, zoom)

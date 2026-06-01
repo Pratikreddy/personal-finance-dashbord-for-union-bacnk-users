@@ -7,7 +7,9 @@ import sqlite3
 from uuid import uuid4
 
 from backend.db.sqlite import execute, executemany, fetch_all, fetch_one
+from backend.extraction.pdf_render import render_pdf_to_images
 from backend.extraction.quality_checks import missing_months
+from backend.settings import ARTIFACT_ROOT
 
 
 def dumps_compact(value: dict | list) -> str:
@@ -33,6 +35,7 @@ def store_parsed_statement(
     group_id: str,
     source_kind: str,
     extraction_tool: str = "liteparse_v2",
+    source_password: str | None = None,
 ) -> dict:
     existing = existing_statement(user_id, parsed.doc_hash)
     if existing:
@@ -113,12 +116,23 @@ def store_parsed_statement(
             "error": "Exact duplicate PDF already exists",
         }
 
+    image_paths_by_page = {}
+    try:
+        image_paths = render_pdf_to_images(
+            path.read_bytes(),
+            ARTIFACT_ROOT / user_id / statement_id,
+            password=source_password,
+        )
+        image_paths_by_page = {idx: image_path for idx, image_path in enumerate(image_paths, start=1)}
+    except Exception:
+        image_paths_by_page = {}
+
     page_rows = [
         (
             str(uuid4()),
             statement_id,
             page["page_no"],
-            None,
+            image_paths_by_page.get(page["page_no"]),
             dumps_compact(
                 {
                     "page_no": page.get("page_no"),
@@ -126,6 +140,7 @@ def store_parsed_statement(
                     "width": page.get("width"),
                     "height": page.get("height"),
                     "text_chars": len(page.get("text") or ""),
+                    "text": page.get("text") or "",
                 }
             ),
             dumps_compact({"parser": "liteparse", "source_kind": source_kind, "extraction_tool": extraction_tool}),

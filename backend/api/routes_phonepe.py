@@ -64,7 +64,7 @@ def _try_parse_phonepe(path: Path, passwords: list[str], user_id: str, account_i
     last_error: Exception | None = None
     for password in passwords or [""]:
         try:
-            return parse_phonepe_pdf(path, password, user_id, account_id, statement_id, group_id), "entered_or_saved"
+            return parse_phonepe_pdf(path, password, user_id, account_id, statement_id, group_id), "entered_or_saved", password
         except Exception as exc:
             last_error = exc
             continue
@@ -79,8 +79,8 @@ def import_phonepe_path(
     group_id: str = "phonepe",
 ) -> dict:
     statement_id = str(uuid4())
-    parsed, password_source = _try_parse_phonepe(path, passwords, user_id, account_id, statement_id, group_id)
-    result = store_parsed_statement(path, parsed, user_id, account_id, group_id, "phonepe")
+    parsed, password_source, password = _try_parse_phonepe(path, passwords, user_id, account_id, statement_id, group_id)
+    result = store_parsed_statement(path, parsed, user_id, account_id, group_id, "phonepe", source_password=password)
     result["password_source"] = password_source
     return result
 

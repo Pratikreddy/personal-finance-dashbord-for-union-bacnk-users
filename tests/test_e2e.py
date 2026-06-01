@@ -127,9 +127,9 @@ class TestE2E(unittest.TestCase):
             INSERT INTO transactions (
                 txn_id, user_id, account_id, statement_id, row_hash, txn_key,
                 txn_date, value_date, description, debit, credit, signed_amount, balance,
-                currency, ref, source_page, source_row_idx, raw, extraction, extraction_tool
+                currency, ref, source_page, source_row_idx, raw, extraction, source_kind, group_id, extraction_tool
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 str(uuid4()),
@@ -151,6 +151,8 @@ class TestE2E(unittest.TestCase):
                 0,
                 "{}",
                 "{}",
+                "unionbank",
+                "default",
                 "openai",
             ),
         )
@@ -159,9 +161,9 @@ class TestE2E(unittest.TestCase):
             INSERT INTO transactions (
                 txn_id, user_id, account_id, statement_id, row_hash, txn_key,
                 txn_date, value_date, description, debit, credit, signed_amount, balance,
-                currency, ref, source_page, source_row_idx, raw, extraction, extraction_tool
+                currency, ref, source_page, source_row_idx, raw, extraction, source_kind, group_id, extraction_tool
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 str(uuid4()),
@@ -183,6 +185,42 @@ class TestE2E(unittest.TestCase):
                 1,
                 "{}",
                 "{}",
+                "unionbank_liteparse",
+                "default",
+                "liteparse_v2",
+            ),
+        )
+        execute(
+            """
+            INSERT INTO transactions (
+                txn_id, user_id, account_id, statement_id, row_hash, txn_key,
+                txn_date, value_date, description, debit, credit, signed_amount, balance,
+                currency, ref, source_page, source_row_idx, raw, extraction, source_kind, group_id, extraction_tool
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                str(uuid4()),
+                me["user_id"],
+                "default",
+                stmt2,
+                "row3",
+                "phonepe-key",
+                "2026-01-01",
+                None,
+                "PHONEPE MIRROR PAYMENT",
+                100.0,
+                0.0,
+                -100.0,
+                None,
+                "INR",
+                "UTR123",
+                1,
+                2,
+                "{}",
+                "{}",
+                "phonepe",
+                "phonepe",
                 "liteparse_v2",
             ),
         )
@@ -194,6 +232,7 @@ class TestE2E(unittest.TestCase):
         self.assertEqual(payload[0]["occurrence_count"], 2)
         self.assertEqual(sorted(payload[0]["source_statement_ids"]), sorted([stmt1, stmt2]))
         self.assertEqual(payload[0]["source_extraction_tools"], ["liteparse_v2", "openai"])
+        self.assertFalse(any(row.get("txn_key") == "phonepe-key" for row in resp.json()))
 
         resp = self.client.get(
             "/transactions",
@@ -202,6 +241,173 @@ class TestE2E(unittest.TestCase):
         )
         self.assertEqual(resp.status_code, 200, resp.text)
         self.assertEqual(len([row for row in resp.json() if row.get("txn_key") == "dup-key"]), 1)
+        self.assertFalse(any(row.get("txn_key") == "phonepe-key" for row in resp.json()))
+
+        resp = self.client.get(
+            "/transactions",
+            params={"source_group_id": "phonepe"},
+            headers=headers,
+        )
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertIn("phonepe-key", [row.get("txn_key") for row in resp.json()])
+
+    def test_manual_transaction_groups_exclude_phonepe_suggestions(self):
+        headers = self._register_and_login()
+        me = self.client.get("/auth/me", headers=headers).json()
+
+        def insert_txn(txn_key, ref, source_kind="unionbank", source_group_id="default", description=None):
+            execute(
+                """
+                INSERT INTO transactions (
+                    txn_id, user_id, account_id, statement_id, row_hash, txn_key,
+                    txn_date, value_date, description, debit, credit, signed_amount, balance,
+                    currency, ref, source_page, source_row_idx, raw, extraction, source_kind, group_id, extraction_tool
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    str(uuid4()),
+                    me["user_id"],
+                    "default",
+                    str(uuid4()),
+                    f"row-{txn_key}",
+                    txn_key,
+                    "2026-02-01",
+                    None,
+                    description or f"PAYMENT {txn_key}",
+                    100.0,
+                    0.0,
+                    -100.0,
+                    900.0,
+                    "INR",
+                    ref,
+                    1,
+                    0,
+                    "{}",
+                    "{}",
+                    source_kind,
+                    source_group_id,
+                    "liteparse_v2" if source_kind != "unionbank" else "openai",
+                ),
+            )
+
+        insert_txn("union-1", "UTR123")
+        insert_txn("union-2", "UTR123")
+        insert_txn("phonepe-1", "UTR123", "phonepe", "phonepe")
+        insert_txn("swiggy-1", None, description="UPIAR DR SWIGGY FOOD ORDER")
+        insert_txn("swiggy-2", None, description="UPIAR DR SWIGGY INSTAMART")
+        insert_txn("phonepe-swiggy", None, "phonepe", "phonepe", "UPIAR DR SWIGGY FOOD ORDER")
+
+        resp = self.client.post("/transaction_groups", json={"name": "Mom"}, headers=headers)
+        self.assertEqual(resp.status_code, 200, resp.text)
+        group = resp.json()
+
+        resp = self.client.get(
+            "/transaction_group_suggestions",
+            params={"txn_key": "union-1", "group_id": group["group_id"]},
+            headers=headers,
+        )
+        self.assertEqual(resp.status_code, 200, resp.text)
+        suggestions = resp.json()["rows"]
+        self.assertEqual([row["txn_key"] for row in suggestions], ["union-2"])
+
+        resp = self.client.post(
+            f"/transaction_groups/{group['group_id']}/members",
+            json={"txn_keys": ["union-1", "union-2", "phonepe-1"]},
+            headers=headers,
+        )
+        self.assertEqual(resp.status_code, 200, resp.text)
+        self.assertEqual(resp.json()["matched"], 2)
+
+        resp = self.client.get(f"/transaction_groups/{group['group_id']}/members", headers=headers)
+        self.assertEqual(resp.status_code, 200, resp.text)
+        member_rows = resp.json()
+        self.assertEqual(sorted(row["txn_key"] for row in member_rows), ["union-1", "union-2"])
+        self.assertTrue(all(row.get("grouped_at") for row in member_rows))
+
+        resp = self.client.get(
+            "/transaction_group_suggestions",
+            params={"txn_key": "swiggy-1", "group_id": group["group_id"]},
+            headers=headers,
+        )
+        self.assertEqual(resp.status_code, 200, resp.text)
+        body = resp.json()
+        self.assertEqual(body["reason"], "same_counterparty_direction")
+        self.assertEqual([row["txn_key"] for row in body["rows"]], ["swiggy-2"])
+
+    def test_pages_include_extracted_rows_from_transactions(self):
+        headers = self._register_and_login()
+        me = self.client.get("/auth/me", headers=headers).json()
+        statement_id = str(uuid4())
+        page_id = str(uuid4())
+        execute(
+            """
+            INSERT INTO statements (
+                statement_id, user_id, account_id, filename, doc_hash, created_at, status,
+                source_kind, group_id, extraction_tool
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                statement_id,
+                me["user_id"],
+                "default",
+                "liteparse.pdf",
+                str(uuid4()),
+                "2026-02-01T00:00:00+00:00",
+                "complete",
+                "unionbank_liteparse",
+                "default",
+                "liteparse_v2",
+            ),
+        )
+        execute(
+            """
+            INSERT INTO pages (page_id, statement_id, page_no, raw_json, llm_meta)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (page_id, statement_id, 1, "{}", "{}"),
+        )
+        execute(
+            """
+            INSERT INTO transactions (
+                txn_id, user_id, account_id, statement_id, row_hash, txn_key,
+                txn_date, description, debit, credit, signed_amount, balance, currency,
+                ref, source_page, source_row_idx, raw, extraction, source_kind, group_id,
+                extraction_tool
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                str(uuid4()),
+                me["user_id"],
+                "default",
+                statement_id,
+                "page-row",
+                "page-key",
+                "2026-02-01",
+                "LITEPARSE PAGE ROW",
+                10.0,
+                0.0,
+                -10.0,
+                90.0,
+                "INR",
+                "REF1",
+                1,
+                0,
+                "{}",
+                "{}",
+                "unionbank_liteparse",
+                "default",
+                "liteparse_v2",
+            ),
+        )
+
+        resp = self.client.get("/pages", params={"statement_id": statement_id}, headers=headers)
+        self.assertEqual(resp.status_code, 200, resp.text)
+        payload = resp.json()
+        self.assertEqual(len(payload), 1)
+        self.assertEqual(payload[0]["extracted_rows"][0]["description"], "LITEPARSE PAGE ROW")
 
     def test_phonepe_parser_handles_wrapped_amounts(self):
         text = """Transaction Statement for +919999999999
