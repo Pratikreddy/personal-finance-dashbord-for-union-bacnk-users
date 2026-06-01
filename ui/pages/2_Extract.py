@@ -9,6 +9,7 @@ import streamlit as st
 from components.api_client import (
     current_extract_job,
     extract_job,
+    import_phonepe_paths,
     local_settings,
     retry_extract_job,
     save_local_settings,
@@ -26,6 +27,14 @@ st.caption(
     "Source PDFs come from folders under `input/`. Dropped PDFs are staged under `input/_uploads/` first, "
     "then moved into the month-based statement folders only after extraction succeeds."
 )
+
+DEFAULT_PHONEPE_PATHS = [
+    "/Users/p/Downloads/PhonePe_Transaction_Statement.pdf",
+    "/Users/p/Downloads/PhonePe_Transaction_Statement (1).pdf",
+    "/Users/p/Downloads/PhonePe_Transaction_Statement (2).pdf",
+    "/Users/p/Downloads/PhonePe_Transaction_Statement (3).pdf",
+    "/Users/p/Downloads/PhonePe_Transaction_Statement (4).pdf",
+]
 
 
 def _job_lookup():
@@ -142,6 +151,54 @@ with st.expander("Local settings", expanded=True):
                 st.success("Settings saved.")
             except Exception as exc:
                 st.error(str(exc))
+
+with st.expander("PhonePe import", expanded=False):
+    with st.form("phonepe_import_form"):
+        phonepe_paths_text = st.text_area(
+            "PDF paths",
+            value="\n".join(DEFAULT_PHONEPE_PATHS),
+            height=130,
+        )
+        phonepe_group_id = st.text_input("Group ID", value="phonepe")
+        phonepe_password = st.text_input("PhonePe password for this run", type="password")
+        phonepe_submitted = st.form_submit_button("Import PhonePe")
+        if phonepe_submitted:
+            paths = [line.strip() for line in phonepe_paths_text.splitlines() if line.strip()]
+            try:
+                result = import_phonepe_paths(
+                    token,
+                    paths,
+                    password=phonepe_password or None,
+                    account_hint=settings.get("account_hint") or None,
+                    group_id=phonepe_group_id or "phonepe",
+                )
+                st.session_state.phonepe_import_result = result
+                st.success(
+                    f"PhonePe import complete: {result['processed']} processed, "
+                    f"{result['skipped']} skipped, {result['needs_review']} needs review."
+                )
+            except Exception as exc:
+                st.error(str(exc))
+
+    if st.session_state.get("phonepe_import_result"):
+        rows = []
+        for row in st.session_state.phonepe_import_result.get("files", []):
+            diagnostics = row.get("diagnostics") or {}
+            rows.append(
+                {
+                    "file": row.get("file"),
+                    "status": row.get("status"),
+                    "pages": row.get("pages_total") or diagnostics.get("pages_total"),
+                    "starts": diagnostics.get("transaction_starts"),
+                    "parsed_rows": diagnostics.get("parsed_rows"),
+                    "added": row.get("canonical_added"),
+                    "reused": row.get("canonical_reused"),
+                    "earliest": row.get("earliest_date"),
+                    "latest": row.get("latest_date"),
+                    "error": row.get("error") or "",
+                }
+            )
+        st.dataframe(pd.DataFrame(rows), width="stretch")
 
 run_password = st.text_input("Password for this run only (optional)", type="password")
 uploaded_files = st.file_uploader(

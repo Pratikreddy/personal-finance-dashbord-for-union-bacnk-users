@@ -128,12 +128,21 @@ def _serialize(doc):
     return doc
 
 
-def _fetch_transactions(user_id: str, account_id: str | None, start: str | None, end: str | None):
+def _fetch_transactions(
+    user_id: str,
+    account_id: str | None,
+    start: str | None,
+    end: str | None,
+    group_id: str | None = None,
+):
     sql = "SELECT * FROM transactions WHERE user_id = ?"
     params = [user_id]
     if account_id:
         sql += " AND account_id = ?"
         params.append(account_id)
+    if group_id:
+        sql += " AND group_id = ?"
+        params.append(group_id)
     if start or end:
         if start:
             sql += " AND txn_date >= ?"
@@ -375,12 +384,13 @@ def update_local_settings(payload: LocalSettingsUpdate, user=Depends(get_current
 @router.get("/transactions")
 def get_transactions(
     account_id: str | None = None,
+    group_id: str | None = None,
     start: str | None = Query(None, alias="from"),
     end: str | None = Query(None, alias="to"),
     counterparty: str | None = None,
     user=Depends(get_current_user),
 ):
-    rows = _fetch_transactions(user.get("user_id"), account_id, start, end)
+    rows = _fetch_transactions(user.get("user_id"), account_id, start, end, group_id)
     alias_rules = _load_alias_rules(user.get("user_id"))
     label_rules = _load_label_rules(user.get("user_id"))
     rows = _enrich_rows(rows, alias_rules)

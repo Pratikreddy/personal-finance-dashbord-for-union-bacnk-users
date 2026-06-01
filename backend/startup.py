@@ -80,6 +80,7 @@ def reconcile_statement_storage():
         FROM statements s
         JOIN users u ON u.user_id = s.user_id
         WHERE s.status = 'complete'
+          AND COALESCE(s.source_kind, 'unionbank') = 'unionbank'
         ORDER BY s.created_at ASC
         """
     )

@@ -17,6 +17,7 @@ os.environ.setdefault("JWT_EXP_MINUTES", "1440")
 
 from backend.app import app  # noqa: E402
 from backend.db.sqlite import init_db, execute, fetch_one  # noqa: E402
+from backend.extraction.phonepe_liteparse import parse_phonepe_pages  # noqa: E402
 from backend.settings import DATA_ROOT  # noqa: E402
 from backend.startup import reconcile_stale_processing  # noqa: E402
 from backend.utils.storage_paths import statement_storage_relpath  # noqa: E402
@@ -190,6 +191,38 @@ class TestE2E(unittest.TestCase):
         self.assertEqual(len(payload), 1)
         self.assertEqual(payload[0]["occurrence_count"], 2)
         self.assertEqual(sorted(payload[0]["source_statement_ids"]), sorted([stmt1, stmt2]))
+
+    def test_phonepe_parser_handles_wrapped_amounts(self):
+        text = """Transaction Statement for +919999999999
+Apr 01, 2026 - Jun 01, 2026
+
+Date             Transaction Details                        Type      Amount
+
+Apr 01, 2026     Paid to ******6667                          Debit     INR
+12:14 PM         Transaction ID : T2604011214393968637612              40000.00
+                 UTR No : 777839743872
+                 Debited from XX6253
+
+Apr 01, 2026     Received from GAURI REDDY                  Credit    INR 700.00
+10:42 AM         Transaction ID : T2604011042267247428494
+                 UTR No : 609117870986
+                 Credited to XX6253
+"""
+        result = parse_phonepe_pages(
+            "phonepe.pdf",
+            "hash",
+            [{"page_no": 1, "text": text}],
+            "user",
+            "default",
+            "statement",
+        )
+        self.assertEqual(result.diagnostics["transaction_starts"], 2)
+        self.assertEqual(result.diagnostics["parsed_rows"], 2)
+        self.assertEqual(result.rows[0]["debit"], 40000.0)
+        self.assertEqual(result.rows[0]["credit"], 0.0)
+        self.assertEqual(result.rows[0]["ref"], "777839743872")
+        self.assertEqual(result.rows[1]["credit"], 700.0)
+        self.assertEqual(result.statement_meta["statement_period_start"], "2026-04-01")
 
     def test_analytics_endpoints(self):
         headers = self._register_and_login()

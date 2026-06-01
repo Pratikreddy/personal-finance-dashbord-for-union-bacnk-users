@@ -77,6 +77,27 @@ def extract_uploads(token: str, files, password: str | None, account_hint: str |
     )
 
 
+def import_phonepe_paths(
+    token: str,
+    paths: list[str],
+    password: str | None = None,
+    account_hint: str | None = None,
+    group_id: str = "phonepe",
+):
+    return request(
+        "POST",
+        "/phonepe/import_paths",
+        token,
+        json={
+            "paths": paths,
+            "password": password,
+            "account_hint": account_hint,
+            "group_id": group_id,
+        },
+        timeout=1800,
+    )
+
+
 def reload_index(token: str):
     return request("POST", "/reload", token)
 
@@ -167,10 +188,18 @@ def statement(token: str, statement_id: str):
     return request("GET", f"/statements/{statement_id}", token)
 
 
-def transactions(token: str, account_id: str | None = None, start: str | None = None, end: str | None = None):
+def transactions(
+    token: str,
+    account_id: str | None = None,
+    start: str | None = None,
+    end: str | None = None,
+    group_id: str | None = None,
+):
     params = {}
     if account_id:
         params["account_id"] = account_id
+    if group_id:
+        params["group_id"] = group_id
     if start:
         params["from"] = start
     if end:

@@ -250,11 +250,26 @@ def init_db():
     _ensure_columns(
         conn,
         "statements",
-        {"statement_meta": "TEXT", "storage_relpath": "TEXT"},
+        {
+            "statement_meta": "TEXT",
+            "storage_relpath": "TEXT",
+            "source_kind": "TEXT DEFAULT 'unionbank'",
+            "group_id": "TEXT",
+        },
     )
     _ensure_columns(conn, "counterparty_aliases", {"entity_id": "TEXT"})
-    _ensure_columns(conn, "transactions", {"txn_key": "TEXT", "signed_amount": "REAL"})
+    _ensure_columns(
+        conn,
+        "transactions",
+        {
+            "txn_key": "TEXT",
+            "signed_amount": "REAL",
+            "source_kind": "TEXT DEFAULT 'unionbank'",
+            "group_id": "TEXT",
+        },
+    )
     _ensure_columns(conn, "txn_labels", {"txn_key": "TEXT"})
+    _backfill_group_fields(conn)
 
     cur.execute(
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_statements_user_doc ON statements(user_id, doc_hash)"
@@ -264,6 +279,8 @@ def init_db():
     )
     cur.execute("CREATE INDEX IF NOT EXISTS idx_txn_row_hash ON transactions(row_hash)")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_txn_user_key ON transactions(user_id, txn_key)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_statements_user_group ON statements(user_id, group_id)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_txn_user_group_date ON transactions(user_id, group_id, txn_date)")
     cur.execute(
         "CREATE INDEX IF NOT EXISTS idx_alerts_user_sev_created ON alerts(user_id, severity, created_at)"
     )
@@ -290,6 +307,38 @@ def _ensure_columns(conn: sqlite3.Connection, table: str, columns: dict[str, str
     for name, col_type in columns.items():
         if name not in existing:
             conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {col_type}")
+    conn.commit()
+
+
+def _backfill_group_fields(conn: sqlite3.Connection):
+    conn.execute(
+        """
+        UPDATE statements
+        SET source_kind = 'unionbank'
+        WHERE source_kind IS NULL OR source_kind = ''
+        """
+    )
+    conn.execute(
+        """
+        UPDATE transactions
+        SET source_kind = 'unionbank'
+        WHERE source_kind IS NULL OR source_kind = ''
+        """
+    )
+    conn.execute(
+        """
+        UPDATE statements
+        SET group_id = COALESCE(NULLIF(account_id, ''), 'default')
+        WHERE group_id IS NULL OR group_id = ''
+        """
+    )
+    conn.execute(
+        """
+        UPDATE transactions
+        SET group_id = COALESCE(NULLIF(account_id, ''), 'default')
+        WHERE group_id IS NULL OR group_id = ''
+        """
+    )
     conn.commit()
 
 
