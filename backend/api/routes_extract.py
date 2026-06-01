@@ -330,6 +330,7 @@ def _job_file_payload(pdf_path: Path, result: dict):
         "canonical_added": result.get("canonical_added", 0),
         "canonical_reused": result.get("canonical_reused", 0),
         "storage_relpath": result.get("storage_relpath"),
+        "duplicate_of": result.get("duplicate_of"),
         "password_source": result.get("password_source"),
         "error": result.get("error"),
     }
@@ -471,7 +472,11 @@ def _process_file(
         raw_bytes = f.read()
     doc_hash = sha256_bytes(raw_bytes)
     existing = fetch_one(
-        "SELECT statement_id, status, account_id FROM statements WHERE user_id = ? AND doc_hash = ?",
+        """
+        SELECT statement_id, status, account_id, storage_relpath, filename
+        FROM statements
+        WHERE user_id = ? AND doc_hash = ?
+        """,
         (user_id, doc_hash),
     )
     reuse_statement_id = None
@@ -500,8 +505,10 @@ def _process_file(
                 "canonical_added": 0,
                 "canonical_reused": 0,
                 "pages_total": 0,
-                "storage_relpath": None,
-                "error": None,
+                "storage_relpath": existing.get("storage_relpath"),
+                "duplicate_of": existing.get("statement_id"),
+                "password_source": None,
+                "error": "Exact duplicate PDF already exists",
             }
 
     try:
@@ -530,6 +537,7 @@ def _process_file(
                 "canonical_reused": 0,
                 "pages_total": 0,
                 "storage_relpath": storage_relpath,
+                "duplicate_of": None,
                 "password_source": None,
                 "error": "Invalid PDF password",
             }
@@ -553,8 +561,9 @@ def _process_file(
                 "canonical_reused": 0,
                 "pages_total": 0,
                 "storage_relpath": storage_relpath,
+                "duplicate_of": existing.get("statement_id") if existing else None,
                 "password_source": None,
-                "error": None,
+                "error": "Exact duplicate PDF already exists",
             }
         _store_alerts(
             user_id,
@@ -570,6 +579,7 @@ def _process_file(
             "canonical_reused": 0,
             "pages_total": 0,
             "storage_relpath": storage_relpath,
+            "duplicate_of": None,
             "password_source": None,
             "error": "Invalid PDF password",
         }
@@ -690,6 +700,7 @@ def _process_file(
             "canonical_reused": 0,
             "pages_total": len(image_paths),
             "storage_relpath": _relative_to_root(pdf_path),
+            "duplicate_of": None,
             "password_source": password_source,
             "error": "No transaction rows extracted",
         }
@@ -708,6 +719,7 @@ def _process_file(
             "canonical_reused": 0,
             "pages_total": len(image_paths),
             "storage_relpath": _relative_to_root(pdf_path),
+            "duplicate_of": None,
             "password_source": password_source,
             "error": "Too many bad dates",
         }
@@ -833,6 +845,7 @@ def _process_file(
         "canonical_reused": canonical_reused,
         "pages_total": len(image_paths),
         "storage_relpath": final_relpath,
+        "duplicate_of": None,
         "password_source": password_source,
         "error": None,
     }

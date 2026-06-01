@@ -59,6 +59,58 @@ def _summary_metrics(job):
     }
 
 
+def _status_label(row):
+    status = row.get("status")
+    if status == "processed":
+        return "Stored"
+    if status == "skipped":
+        return "Exact duplicate"
+    if status == "bad_password":
+        return "Password failed"
+    if status == "needs_review":
+        return "Needs review"
+    if status == "failed":
+        return "Failed"
+    return status or "Unknown"
+
+
+def _password_label(row):
+    source = row.get("password_source")
+    if source == "entered_password":
+        return "Entered password"
+    if source == "account_number":
+        return "Saved account number"
+    if source == "customer_id":
+        return "Saved customer ID"
+    if source == "extra_passwords":
+        return "Extra saved password"
+    return ""
+
+
+def _job_files_frame(files):
+    rows = []
+    for row in files:
+        note = row.get("error") or ""
+        if row.get("status") == "processed" and row.get("storage_relpath"):
+            note = f"Stored after extraction. {note}".strip()
+        if row.get("status") == "skipped" and row.get("storage_relpath"):
+            note = f"Same PDF already exists at {row.get('storage_relpath')}"
+        rows.append(
+            {
+                "uploaded_pdf": row.get("file"),
+                "result": _status_label(row),
+                "stored_pdf": row.get("storage_relpath") or "",
+                "statement_id": row.get("statement_id") or "",
+                "password_used": _password_label(row),
+                "raw_rows": row.get("raw_rows", 0),
+                "canonical_added": row.get("canonical_added", 0),
+                "canonical_reused": row.get("canonical_reused", 0),
+                "note": note,
+            }
+        )
+    return pd.DataFrame(rows)
+
+
 try:
     settings = local_settings(token)
 except Exception as exc:
@@ -185,7 +237,7 @@ if job and job.get("job_id"):
     files = job.get("files") or []
     if files:
         st.subheader("Per-file results")
-        st.dataframe(pd.DataFrame(files), use_container_width=True)
+        st.dataframe(_job_files_frame(files), width="stretch")
 
     if job.get("status") == "complete" and metrics["failed"] > 0:
         if st.button("Retry failed files", use_container_width=False):

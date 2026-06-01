@@ -1,0 +1,178 @@
+[
+  {
+    "chunk_id": "e37a69f5b90165e68ace81ed4464c51710e2fbb1d9360e48ae71c8918f8f4f5b",
+    "text": "2024-02-01 | Debit 269.0 INR | Credit 0.0 INR | POS:WWW SWIGGY COM/0124305400/403209429922 | Balance 25.25 | Ref None",
+    "metadata": {
+      "txn_date": "2024-02-01",
+      "statement_id": "5969459c-f996-4d7b-a6a6-5918cb46dfa9"
+    }
+  },
+  {
+    "chunk_id": "f226b65348835f3d165bc32e8d2dd5b37d592aea0bd7f549ae985df8b47e79fb",
+    "text": "2024-02-01 | Debit 0.0 INR | Credit 6300.0 INR | UPIAB/439823009949/CR/ARPITHA /HDFC/ 9591234673@ax | Balance 6325.25 | Ref None",
+    "metadata": {
+      "txn_date": "2024-02-01",
+      "statement_id": "5969459c-f996-4d7b-a6a6-5918cb46dfa9"
+    }
+  },
+  {
+    "chunk_id": "6eee0f1dbb8c744f24a0164f05e2b28901128bc8f82f1d132f9de20190fefef9",
+    "text": "2024-02-02 | Debit 242.0 INR | Credit 0.0 INR | UPIAR/439945947336/DR/Vodafon e/YESB/ VIINAPPKAR@yb | Balance 6083.25 | Ref None",
+    "metadata": {
+      "txn_date": "2024-02-02",
+      "statement_id": "5969459c-f996-4d7b-a6a6-5918cb46dfa9"
+    }
+  },
+  {
+    "chunk_id": "c02ba01cd03e7e9a3af7018252f9410f4cedf460b575e5cf58799db44a98ed41",
+    "text": "2024-02-02 | Debit 260.0 INR | Credit 0.0 INR | UPIAR/439941455818/DR/ RAJA/YESB/ Q345811629@yb | Balance 5823.25 | Ref None",
+    "metadata": {
+      "txn_date": "2024-02-02",
+      "statement_id": "5969459c-f996-4d7b-a6a6-5918cb46dfa9"
+    }
+  },
+  {
+    "chunk_id": "3dc5a56a57a2baf5c74e5358c49441fcb8c86cee360af09b7d34a4f6c6c8cf06",
+    "text": "2024-02-02 | Debit 0.0 INR | Credit 1500.0 INR | UPIAB/439947793455/CR/GAURI RE/UBIN/jaluprakash77@ | Balance 7323.25 | Ref None",
+    "metadata": {
+      "txn_date": "2024-02-02",
+      "statement_id": "5969459c-f996-4d7b-a6a6-5918cb46dfa9"
+    }
+  },
+  {
+    "chunk_id": "f50a49d7a4451e37bac7b7ef291ebbe456eb7de84cb346e0d0d201f5a73575e6",
+    "text": "2024-02-02 | Debit 18.0 INR | Credit 0.0 INR | UPIAR/403336576282/DR/UNAIS K /PYTM/paytmqrfqymndj | Balance 7305.25 | Ref None",
+    "metadata": {
+      "txn_date": "2024-02-02",
+      "statement_id": "5969459c-f996-4d7b-a6a6-5918cb46dfa9"
+    }
+  },
+  {
+    "chunk_id": "8caabe0f151dd105741a3420d4e5af5ce65463a4322b65594a0f7827ac11c9f8",
+    "text": "2024-02-02 | Debit 18.0 INR | Credit 0.0 INR | UPIAR/439999836794/DR/UNAIS K /YESB/ Q361603223@yb | Balance 7287.25 | Ref None",
+    "metadata": {
+      "txn_date": "2024-02-02",
+      "statement_id": "5969459c-f996-4d7b-a6a6-5918cb46dfa9"
+    }
+  },
+  {
+    "chunk_id": "f95394d5984a7231b56a05696345d464abc856ab9d36dfb52a30c5ed49e9d2ad",
+    "text": "2024-02-02 | Debit 210.0 INR | Credit 0.0 INR | UPIAR/403326871825/DR/GURAN NA /SBIN/gururajkalabur | Balance 7077.25 | Ref None",
+    "metadata": {
+      "txn_date": "2024-02-02",
+      "statement_id": "5969459c-f996-4d7b-a6a6-5918cb46dfa9"
+    }
+  },
+  {
+    "chunk_id": "ff70e6fb86fa2e84ec6942243be7e96f70ab8dab35e9ab353245feb55bdfe6e2",
+    "text": "2024-02-02 | Debit 1000.0 INR | Credit 0.0 INR | UPIAR/439933386288/DR/MONES HDE/SBIN/ 7022257126@ax | Balance 6077.25 | Ref None",
+    "metadata": {
+      "txn_date": "2024-02-02",
+      "statement_id": "5969459c-f996-4d7b-a6a6-5918cb46dfa9"
+    }
+  },
+  {
+    "chunk_id": "9f3ae17772935d930b359515bcf04d310c249de8640d86a4fbb207013c22b723",
+    "text": "2024-02-02 | Debit 5000.0 INR | Credit 0.0 INR | UPIAR/403316388335/DR/ Zerodha/ICIC/zerodha.razorp | Balance 1077.25 | Ref None",
+    "metadata": {
+      "txn_date": "2024-02-02",
+      "statement_id": "5969459c-f996-4d7b-a6a6-5918cb46dfa9"
+    }
+  },
+  {
+    "chunk_id": "276f6259b93be3e20147bf5ae70e149a121c74470d99f18580b8059bb2e36687",
+    "text": "2024-02-03 | Debit 36.0 INR | Credit 0.0 INR | UPIAR/403405332334/DR/MUHA MMED/PYTM/paytmqr1fyy0j2 | Balance 1041.25 | Ref None",
+    "metadata": {
+      "txn_date": "2024-02-03",
+      "statement_id": "5969459c-f996-4d7b-a6a6-5918cb46dfa9"
+    }
+  },
+  {
+    "chunk_id": "6a148e072028dc47f3df043a77688e2b68c0a85c4b1988f6c7b633f93f3e8673",
+    "text": "2024-02-03 | Debit 36.0 INR | Credit 0.0 INR | UPIAR/403492576470/DR/MUHA MMED/PYTM/paytmqr1fyy0j2 | Balance 1005.25 | Ref None",
+    "metadata": {
+      "txn_date": "2024-02-03",
+      "statement_id": "5969459c-f996-4d7b-a6a6-5918cb46dfa9"
+    }
+  },
+  {
+    "chunk_id": "fac5db47f610cd33ee4b9535f86ad6cdf5f98a3f6de3731afd66d286e644e530",
+    "text": "2024-02-03 | Debit 220.0 INR | Credit 0.0 INR | UPIAR/403459890435/DR/ GURURAJ/KARB/918546974124@k | Balance 785.25 | Ref None",
+    "metadata": {
+      "txn_date": "2024-02-03",
+      "statement_id": "5969459c-f996-4d7b-a6a6-5918cb46dfa9"
+    }
+  },
+  {
+    "chunk_id": "fcf4f9f1a7c5041e36a860da266d626b510953762a8b2f11fab39229229cec2c",
+    "text": "2024-02-03 | Debit 51.0 INR | Credit 0.0 INR | UPIAR/440047427903/DR/UNAIS K /YESB/ Q361603223@yb | Balance 734.25 | Ref None",
+    "metadata": {
+      "txn_date": "2024-02-03",
+      "statement_id": "5969459c-f996-4d7b-a6a6-5918cb46dfa9"
+    }
+  },
+  {
+    "chunk_id": "23dcc99bfde9ab940159fa594b87f8730ef1dbf8dc5682c895491c85ce69664e",
+    "text": "2024-02-03 | Debit 40.0 INR | Credit 0.0 INR | UPIAR/440025320014/DR/UNAIS K /YESB/ Q361603223@yb | Balance 694.25 | Ref None",
+    "metadata": {
+      "txn_date": "2024-02-03",
+      "statement_id": "5969459c-f996-4d7b-a6a6-5918cb46dfa9"
+    }
+  },
+  {
+    "chunk_id": "5dedf90ee8bf021e7ed21766ec943587d5c504584d2a2244dac2316ee8905863",
+    "text": "2024-02-03 | Debit 270.0 INR | Credit 0.0 INR | UPIAR/440000675757/DR/B RAMESH/UBIN/rameshramesh24 | Balance 424.25 | Ref None",
+    "metadata": {
+      "txn_date": "2024-02-03",
+      "statement_id": "5969459c-f996-4d7b-a6a6-5918cb46dfa9"
+    }
+  },
+  {
+    "chunk_id": "03b57269d33d3916db4f7fb95358f8b8d9319dbb940ca3a0031c9fb4e6320d1a",
+    "text": "2024-02-03 | Debit 170.0 INR | Credit 0.0 INR | UPIAR/403548268188/DR/M MURUGE/KARB/ 9742358360@yb | Balance 254.25 | Ref None",
+    "metadata": {
+      "txn_date": "2024-02-03",
+      "statement_id": "5969459c-f996-4d7b-a6a6-5918cb46dfa9"
+    }
+  },
+  {
+    "chunk_id": "7553d076e071c6da589f64012e45fd7ab9658ae363f243147ea14d3f40bf7ff0",
+    "text": "2024-02-04 | Debit 0.0 INR | Credit 1000.0 INR | UPIAB/440110271160/CR/GAURI RE/UBIN/jaluprakash77@ | Balance 1254.25 | Ref None",
+    "metadata": {
+      "txn_date": "2024-02-04",
+      "statement_id": "5969459c-f996-4d7b-a6a6-5918cb46dfa9"
+    }
+  },
+  {
+    "chunk_id": "af194862802646f071b3406254070da6c586b36649054f06018b23145d9b81f8",
+    "text": "2024-02-04 | Debit 250.0 INR | Credit 0.0 INR | UPIAR/440170290125/DR/K DINAKA/HDFC/ 9900821561@ax | Balance 1004.25 | Ref None",
+    "metadata": {
+      "txn_date": "2024-02-04",
+      "statement_id": "5969459c-f996-4d7b-a6a6-5918cb46dfa9"
+    }
+  },
+  {
+    "chunk_id": "4c3d44fadf8da5bb5b90a5527fad312f4e16f03f2ca6b215dc3cf6c2da1252f9",
+    "text": "2024-02-04 | Debit 229.0 INR | Credit 0.0 INR | POS:WWW SWIGGY COM/0124305400/403512986810 | Balance 775.25 | Ref None",
+    "metadata": {
+      "txn_date": "2024-02-04",
+      "statement_id": "5969459c-f996-4d7b-a6a6-5918cb46dfa9"
+    }
+  },
+  {
+    "chunk_id": "5fb28fbbfe867d9cb559a95c302770249592d0c1317f8665590d7a4313503740",
+    "text": "2024-02-04 | Debit 756.0 INR | Credit 0.0 INR | POS:WWW SWIGGY COM/0124305400/403516328238 | Balance 19.25 | Ref None",
+    "metadata": {
+      "txn_date": "2024-02-04",
+      "statement_id": "5969459c-f996-4d7b-a6a6-5918cb46dfa9"
+    }
+  },
+  {
+    "chunk_id": "summary_2024-02",
+    "text": "2024-02 summary: total_debit=9075.0, total_credit=8800.0, net=-275.0",
+    "metadata": {
+      "month": "2024-02",
+      "type": "summary"
+    }
+  }
+]

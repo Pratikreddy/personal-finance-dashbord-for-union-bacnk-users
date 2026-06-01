@@ -10,8 +10,7 @@ data/
 input/
 logs/
 archive/
-
-switchboard/runtime/
+switchboard/
 
 node_modules/
 dist/
