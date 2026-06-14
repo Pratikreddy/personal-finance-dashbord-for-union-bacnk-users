@@ -7,14 +7,17 @@ import pandas as pd
 import streamlit as st
 
 from components.api_client import (
+    analytics_monthly,
     current_extract_job,
     extract_job,
     import_phonepe_paths,
     local_settings,
+    reload_index,
     retry_extract_job,
     save_local_settings,
     start_extract_folder_job,
     start_extract_upload_job,
+    statements,
 )
 from components.local_mode import ensure_local_mode
 from components.styles import apply_styles
@@ -37,6 +40,30 @@ DEFAULT_PHONEPE_PATHS = [
 ]
 
 
+@st.cache_data(show_spinner=False, ttl=20)
+def _extract_context(auth_token: str):
+    return local_settings(auth_token), statements(auth_token), analytics_monthly(auth_token)
+
+
+@st.cache_data(show_spinner=False, ttl=3)
+def _cached_current_job(auth_token: str):
+    return current_extract_job(auth_token)
+
+
+@st.cache_data(show_spinner=False, ttl=30)
+def _pdf_count(folder_value: str) -> int | None:
+    folder = Path(folder_value or ".")
+    if not folder.exists():
+        return None
+    return sum(1 for pdf in folder.rglob("*.pdf") if "_overlap" not in pdf.parts)
+
+
+def _clear_extract_caches() -> None:
+    _extract_context.clear()
+    _cached_current_job.clear()
+    _pdf_count.clear()
+
+
 def _job_lookup():
     job_id = st.session_state.get("extract_job_id")
     if job_id:
@@ -44,7 +71,7 @@ def _job_lookup():
             return extract_job(token, job_id)
         except Exception:
             st.session_state.pop("extract_job_id", None)
-    return current_extract_job(token)
+    return _cached_current_job(token)
 
 
 def _job_progress_fraction(job):
@@ -121,21 +148,31 @@ def _job_files_frame(files):
 
 
 try:
-    settings = local_settings(token)
-except Exception as exc:
-    st.error(str(exc))
+    settings, statement_rows, monthly = _extract_context(token)
+except Exception:
+    st.error("Could not load local extraction data.")
     st.stop()
+
+latest_job = _job_lookup()
+last_extract = latest_job.get("status") if latest_job and latest_job.get("job_id") else "none"
+st.caption(
+    f"{len(statement_rows)} statements | {len(monthly.get('points') or [])} months | "
+    f"Last extract: {last_extract}"
+)
 
 with st.expander("Local settings", expanded=True):
     with st.form("local_settings_form"):
-        folder_path = st.text_input("Folder path", value=settings.get("folder_path") or "")
-        account_number = st.text_input("Account number", value=settings.get("account_number") or "")
-        customer_id = st.text_input("Customer ID", value=settings.get("customer_id") or "")
-        account_hint = st.text_input("Account hint", value=settings.get("account_hint") or "")
-        extra_passwords_text = st.text_area(
-            "Extra password candidates (one per line)",
+        path_col, account_col, customer_col = st.columns([2.1, 1, 1])
+        folder_path = path_col.text_input("Folder path", value=settings.get("folder_path") or "")
+        account_number = account_col.text_input("Account number", value=settings.get("account_number") or "")
+        customer_id = customer_col.text_input("Customer ID", value=settings.get("customer_id") or "")
+        hint_col, password_col = st.columns([1, 2.1])
+        account_hint = hint_col.text_input("Account hint", value=settings.get("account_hint") or "")
+        extra_passwords_text = password_col.text_area(
+            "Extra passwords",
             value="\n".join(settings.get("extra_passwords") or []),
-            height=100,
+            height=72,
+            help="One password candidate per line.",
         )
         submitted = st.form_submit_button("Save settings")
         if submitted:
@@ -148,9 +185,18 @@ with st.expander("Local settings", expanded=True):
                     account_hint=account_hint,
                     extra_passwords=extra_passwords_text.splitlines(),
                 )
+                _clear_extract_caches()
                 st.success("Settings saved.")
             except Exception as exc:
                 st.error(str(exc))
+
+    if st.button("Rebuild index", width="stretch"):
+        try:
+            data = reload_index(token)
+            _clear_extract_caches()
+            st.success(f"Indexed {data.get('chunks', 0)} chunks")
+        except Exception as exc:
+            st.error(str(exc))
 
 with st.expander("PhonePe import", expanded=False):
     with st.form("phonepe_import_form"):
@@ -172,6 +218,7 @@ with st.expander("PhonePe import", expanded=False):
                     account_hint=settings.get("account_hint") or None,
                     group_id=phonepe_group_id or "phonepe",
                 )
+                _clear_extract_caches()
                 st.session_state.phonepe_import_result = result
                 st.success(
                     f"PhonePe import complete: {result['processed']} processed, "
@@ -200,23 +247,24 @@ with st.expander("PhonePe import", expanded=False):
             )
         st.dataframe(pd.DataFrame(rows), width="stretch")
 
-run_password = st.text_input("Password for this run only (optional)", type="password")
-uploaded_files = st.file_uploader(
-    "Drop new account statement PDFs",
+folder = Path(settings.get("folder_path") or ".")
+if folder.exists():
+    found_pdfs = _pdf_count(str(folder))
+    st.caption(f"{folder} | {found_pdfs or 0} PDFs")
+else:
+    st.warning(f"Folder path does not exist: {folder}")
+
+input_col, upload_col = st.columns([1, 2])
+run_password = input_col.text_input("Run password", type="password", help="Optional password for this extraction run.")
+uploaded_files = upload_col.file_uploader(
+    "Drop statement PDFs",
     type="pdf",
     accept_multiple_files=True,
 )
 
-folder = Path(settings.get("folder_path") or ".")
-if folder.exists():
-    pdfs = [pdf for pdf in sorted(folder.rglob("*.pdf")) if "_overlap" not in pdf.parts]
-    st.caption(f"Current folder scan target: {folder} ({len(pdfs)} PDFs found)")
-else:
-    st.warning(f"Folder path does not exist: {folder}")
-
 action_col1, action_col2, action_col3 = st.columns(3)
 with action_col1:
-    if st.button("Start folder extract", use_container_width=True):
+    if st.button("Start folder extract", width="stretch"):
         try:
             job = start_extract_folder_job(
                 token,
@@ -226,11 +274,12 @@ with action_col1:
                 only_new=False,
             )
             st.session_state.extract_job_id = job["job_id"]
+            _clear_extract_caches()
             st.rerun()
         except Exception as exc:
             st.error(str(exc))
 with action_col2:
-    if st.button("Add only new PDFs", use_container_width=True):
+    if st.button("Add only new PDFs", width="stretch"):
         try:
             job = start_extract_folder_job(
                 token,
@@ -240,11 +289,12 @@ with action_col2:
                 only_new=True,
             )
             st.session_state.extract_job_id = job["job_id"]
+            _clear_extract_caches()
             st.rerun()
         except Exception as exc:
             st.error(str(exc))
 with action_col3:
-    if st.button("Extract dropped PDFs", use_container_width=True, disabled=not uploaded_files):
+    if st.button("Extract dropped PDFs", width="stretch", disabled=not uploaded_files):
         try:
             job = start_extract_upload_job(
                 token,
@@ -253,6 +303,7 @@ with action_col3:
                 settings.get("account_hint") or None,
             )
             st.session_state.extract_job_id = job["job_id"]
+            _clear_extract_caches()
             st.rerun()
         except Exception as exc:
             st.error(str(exc))
@@ -301,6 +352,7 @@ if job and job.get("job_id"):
             try:
                 retried = retry_extract_job(token, job["job_id"], run_password or None)
                 st.session_state.extract_job_id = retried["job_id"]
+                _clear_extract_caches()
                 st.rerun()
             except Exception as exc:
                 st.error(str(exc))

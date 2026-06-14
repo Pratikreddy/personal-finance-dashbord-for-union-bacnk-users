@@ -689,6 +689,20 @@ def list_transaction_group_members(group_id: str, user=Depends(get_current_user)
     return _attach_manual_groups([_serialize(row) for row in rows], user_id)
 
 
+@router.delete("/transaction_groups/{group_id}/members/{txn_key}")
+def remove_transaction_group_member(group_id: str, txn_key: str, user=Depends(get_current_user)):
+    user_id = user.get("user_id")
+    _get_transaction_group(user_id, group_id)
+    cur = execute(
+        """
+        DELETE FROM transaction_group_members
+        WHERE user_id = ? AND group_id = ? AND txn_key = ?
+        """,
+        (user_id, group_id, txn_key),
+    )
+    return {"group_id": group_id, "txn_key": txn_key, "removed": cur.rowcount}
+
+
 @router.get("/transaction_group_suggestions")
 def transaction_group_suggestions(
     txn_key: str,

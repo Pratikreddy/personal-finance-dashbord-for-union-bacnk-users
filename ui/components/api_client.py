@@ -232,6 +232,10 @@ def add_transaction_group_members(token: str, group_id: str, txn_keys: list[str]
     return request("POST", f"/transaction_groups/{group_id}/members", token, json={"txn_keys": txn_keys})
 
 
+def remove_transaction_group_member(token: str, group_id: str, txn_key: str):
+    return request("DELETE", f"/transaction_groups/{group_id}/members/{txn_key}", token)
+
+
 def transaction_group_suggestions(token: str, txn_key: str, group_id: str | None = None, limit: int = 50):
     params = {"txn_key": txn_key, "limit": limit}
     if group_id:
